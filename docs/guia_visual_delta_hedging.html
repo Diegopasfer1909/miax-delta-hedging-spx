@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Práctica de delta hedging · resumen visual</title>
+<meta name="description" content="Resumen visual de la práctica Delta Hedging Challenge (MIAX 15, derivados): la cartera, las partes, el motor, la métrica M y de dónde sale el error.">
+<style>
+/* Chrome de las calculadoras del vault (tools/interactivos/base.html) + roles de color de los gráficos.
+   Paleta de series validada con dataviz/validate_palette.js contra #fffdf9 (claro) y #1b1f26 (oscuro). */
+:root{--bg:#f6f4ef;--panel:#fffdf9;--ink:#1f2430;--soft:#5d6472;--line:#e4dfd4;--acc:#0f6b6b;--acc2:#b4552d;--ok:#2f7d32;--warn:#a15c00;--codebg:#f0ece3;--bar:#cfe3e1;
+  --v-azul:#2a78d6;--v-naranja:#eb6834;--v-aqua:#1baf7a;--v-gris:#898781;--v-azul-claro:#86b6ef;--v-rojo:#e34948;--v-tinta:#1f2430;--v-eje:#c3c2b7;--v-ring:#fffdf9;--v-banda:#f1ede4}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14171c;--panel:#1b1f26;--ink:#e6e3dc;--soft:#9aa1ad;--line:#2c323c;--acc:#5cc4c0;--acc2:#e89a6f;--ok:#7cc47f;--warn:#e0a54f;--codebg:#232832;--bar:#2b4644;
+  --v-azul:#3987e5;--v-naranja:#d95926;--v-aqua:#199e70;--v-gris:#898781;--v-azul-claro:#184f95;--v-rojo:#e66767;--v-tinta:#e6e3dc;--v-eje:#3a414c;--v-ring:#1b1f26;--v-banda:#222730}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14171c;--panel:#1b1f26;--ink:#e6e3dc;--soft:#9aa1ad;--line:#2c323c;--acc:#5cc4c0;--acc2:#e89a6f;--ok:#7cc47f;--warn:#e0a54f;--codebg:#232832;--bar:#2b4644;
+  --v-azul:#3987e5;--v-naranja:#d95926;--v-aqua:#199e70;--v-gris:#898781;--v-azul-claro:#184f95;--v-rojo:#e66767;--v-tinta:#e6e3dc;--v-eje:#3a414c;--v-ring:#1b1f26;--v-banda:#222730}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+h1{font-size:1.5rem;margin:.2em 0}
+h2{font-size:1.15rem;margin:0 0 .4em}
+h3{font-size:1rem;margin:1.1em 0 .35em}
+.sub{color:var(--soft);margin:0}
+a{color:var(--acc)}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.35em .8em;cursor:pointer}
+button:hover{border-color:var(--acc)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;scroll-margin-top:10px}
+.lead{font-size:1.02rem;margin:.1em 0 .8em}
+.nota{font-size:.84rem;color:var(--soft)}
+.paso{display:inline-block;background:var(--acc);color:var(--bg);border-radius:50%;width:1.6em;height:1.6em;text-align:center;line-height:1.6em;font-weight:700;margin-right:.4em;font-size:.9rem}
+.f{background:var(--codebg);border-radius:8px;padding:.6em .9em;margin:.6em 0;font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-size:1.02rem;overflow-x:auto;white-space:nowrap}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.dos>*{min-width:0}
+@media (max-width:760px){.dos{grid-template-columns:1fr}}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--codebg);border-radius:4px;padding:0 .25em}
+ul.compacta{margin:.3em 0;padding-left:1.2em}
+ul.compacta li{margin:.2em 0}
+.aviso{border-left:3px solid var(--warn);padding:.3em .8em;font-size:.9rem;margin:.6em 0}
+.aviso b{color:var(--warn)}
+#errores{border-left:3px solid var(--acc2);padding:.4em .8em;margin:10px 0;color:var(--acc2)}
+.idx{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px}
+.idx a{font-size:.82rem;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:.15em .75em}
+.idx a:hover{border-color:var(--acc)}
+/* Diagramas */
+.flujo{display:grid;grid-template-columns:1fr auto 1.3fr auto 1fr;gap:10px;align-items:stretch}
+@media (max-width:820px){.flujo{grid-template-columns:1fr}.flujo .flecha{transform:rotate(90deg);justify-self:center}}
+.fase{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.fase.dest{border:2px solid var(--acc)}
+.fase-c{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:.35em}
+.pts{background:var(--acc);color:var(--bg);border-radius:999px;padding:.05em .6em;font-size:.78rem;font-weight:700;white-space:nowrap}
+.fase ol,.fase ul{margin:.3em 0 0;padding-left:1.25em;font-size:.92rem}
+.fase li{margin:.15em 0}
+.flecha{align-self:center;color:var(--soft);font-size:1.5rem;line-height:1}
+.chip{display:inline-block;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:.02em .6em;font-size:.78rem;margin:2px 3px 2px 0;white-space:nowrap}
+.chip.parte{font-weight:700;border-color:var(--acc);color:var(--acc)}
+.cadena{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.caja{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);display:flex;flex-direction:column;gap:2px;min-width:150px;flex:1}
+.caja b{font-size:.86rem}
+.caja span{font-size:.84rem;color:var(--soft)}
+.caja.dest{border:2px solid var(--acc)}
+.cadena .flecha{font-size:1.2rem}
+.ecuacion{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ecuacion .caja{flex:0 1 330px}
+.term{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:.25em .6em;background:var(--bg);font-family:"Cambria Math","STIX Two Math",Georgia,serif}
+.term.res{border-style:dashed}
+.terminos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--soft)}
+.horas{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 0 12px}
+.horas span{text-align:center;font-size:.78rem;border-radius:6px;background:var(--codebg);padding:.25em 0;color:var(--soft)}
+.horas span.dest{background:var(--acc);color:var(--bg);font-weight:700}
+.carril{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:center;margin:8px 0;padding:8px 0;border-top:1px solid var(--line)}
+@media (max-width:720px){.carril{grid-template-columns:1fr}}
+.carril-t{font-weight:700;font-size:.9rem}
+.carril-t small{display:block;font-weight:400;color:var(--soft)}
+.pasos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--soft)}
+.pasos .caja{flex:0 1 auto;min-width:0;color:var(--ink);font-size:.85rem;padding:6px 9px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:10px 0}
+.tile{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.tile span{display:block;font-size:.78rem;color:var(--soft)}
+.tile b{font-size:1.3rem;font-weight:600}
+.tile small{display:block;font-size:.78rem;color:var(--soft)}
+.tile.dest{border:2px solid var(--acc)}
+.seg{display:flex;gap:2px;height:28px;margin:8px 0 6px}
+.seg-b{border-radius:4px;display:flex;align-items:center;padding:0 10px;font-size:.8rem;font-weight:600;white-space:nowrap;min-width:6px}
+.seg-b.s1{background:var(--v-azul);color:#fff}
+.seg-b.s2{background:var(--v-azul-claro);color:#0b0b0b}
+.seg-b:hover,.seg-b:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.leyenda{display:flex;gap:16px;flex-wrap:wrap;font-size:.82rem;color:var(--soft);margin:4px 0 6px}
+.leyenda .lk{display:inline-block;width:20px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.leyenda .lk.disc{border-top-style:dashed}
+.leyenda .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:6px}
+.tabla{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.86rem;font-variant-numeric:tabular-nums}
+th,td{padding:.35em .5em;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--soft);font-weight:600;font-size:.78rem}
+td:first-child,th:first-child{text-align:left}
+table.texto td,table.texto th{text-align:left;white-space:normal;vertical-align:top}
+details{margin:.6em 0}
+summary{cursor:pointer;color:var(--acc);font-size:.88rem}
+/* SVG */
+svg{width:100%;height:auto;display:block;touch-action:pan-y}
+svg text{fill:var(--soft);font-size:11px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+svg:focus{outline:none}
+svg:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+.grid{stroke:var(--line);stroke-width:1}
+.cero{stroke:var(--v-eje);stroke-width:1.3}
+.eje{stroke:var(--v-eje);stroke-width:1}
+.serie{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.c-spx,.c-cartera{stroke:var(--v-tinta)}
+.c-put{stroke:var(--v-naranja)}
+.c-call{stroke:var(--v-aqua)}
+.c-bas{stroke:var(--v-azul)}
+.c-sin{stroke:var(--v-gris)}
+.c-prop{stroke:var(--v-naranja)}
+.anual{stroke-dasharray:7 5;stroke-linecap:butt}
+.banda{fill:var(--v-banda)}
+.lavado-pos{fill:var(--v-azul);fill-opacity:.1}
+.lavado-neg{fill:var(--v-rojo);fill-opacity:.1}
+.aguja{stroke:var(--v-gris);stroke-width:1.5}
+.aguja.ext{stroke:var(--v-azul);stroke-width:2}
+.pto{stroke:var(--v-ring);stroke-width:2}
+.pto.c-spx,.pto.c-cartera{fill:var(--v-tinta)}
+.pto.c-bas{fill:var(--v-azul)}
+.pto.c-sin{fill:var(--v-gris)}
+.pto.c-prop,.marca.c-prop{fill:var(--v-naranja)}
+.cruz-l{stroke:var(--soft);stroke-width:1}
+.guia{stroke:var(--soft);stroke-width:1}
+.vref{stroke:var(--soft);stroke-width:1}
+.barra.c-spx{fill:var(--v-tinta)}
+.barra.c-put{fill:var(--v-naranja)}
+.barra.c-call{fill:var(--v-aqua)}
+.hit{fill:transparent}
+.hit:hover+.barra,.hit:focus+.barra{opacity:.8}
+.franja{fill:var(--v-azul);fill-opacity:.14}
+.marca{fill:var(--v-tinta);stroke:var(--v-ring);stroke-width:2}
+svg text.lbl{fill:var(--ink);font-size:12px}
+svg text.lbl-b{fill:var(--ink);font-size:12px;font-weight:600}
+svg text.lbl,svg text.lbl-b{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+svg text.tit-eje{fill:var(--soft);font-size:11px}
+/* Tooltip */
+#tip{position:absolute;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:.8rem;box-shadow:0 4px 14px rgba(0,0,0,.14);pointer-events:none;max-width:min(320px,calc(100vw - 16px))}
+#tip .tip-f{flex-wrap:wrap}
+@media (max-width:600px){.m-no{display:none}.wrap{padding:10px}.card{padding:12px}h1{font-size:1.3rem}.lead{font-size:.98rem}}
+#tip .tip-t{color:var(--soft);font-size:.75rem;margin-bottom:3px}
+#tip .tip-f{display:flex;align-items:center;gap:6px;white-space:nowrap;line-height:1.5}
+#tip .tip-f b{font-variant-numeric:tabular-nums;color:var(--ink)}
+#tip .tip-f span{color:var(--soft)}
+.key{display:inline-block;width:14px;height:0;border-top:2px solid var(--soft);flex:none}
+.key.c-spx,.key.c-cartera{border-color:var(--v-tinta)}
+.key.c-put{border-color:var(--v-naranja)}
+.key.c-call{border-color:var(--v-aqua)}
+.key.c-bas{border-color:var(--v-azul)}
+.key.c-sin{border-color:var(--v-gris)}
+.key.c-prop{border-color:var(--v-naranja)}
+.key.anual{border-top-style:dashed}
+.key.vacia{border-color:transparent}
+/* Plan */
+.prog{height:8px;border-radius:999px;background:var(--bar);overflow:hidden;margin:6px 0 10px}
+.prog i{display:block;height:100%;background:var(--acc);border-radius:999px;width:0;transition:width .2s}
+.plan{list-style:none;padding:0;margin:0}
+.plan li{display:flex;gap:10px;align-items:flex-start;padding:.4em 0;border-bottom:1px solid var(--line)}
+.plan input{margin-top:.35em;accent-color:var(--acc);width:1.05em;height:1.05em;flex:none}
+.plan label{cursor:pointer}
+.plan li.hecho label{color:var(--soft);text-decoration:line-through}
+.plan small{color:var(--soft)}
+footer{color:var(--soft);font-size:.8rem;margin:24px 0}
+/* Inicio css-ampliacion */
+#s-investigacion{font-variant-numeric:tabular-nums}
+#s-investigacion [hidden]{display:none}
+#s-investigacion code{overflow-wrap:anywhere}
+.dh-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
+.dh-tabs button{font-weight:600;min-height:44px;font-size:.92rem;padding:.4em .5em}
+.dh-tabs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--panel)}
+.dh-tabs button:focus-visible,#s-investigacion summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.dh-lectura{margin:.5em 0;font-size:.94rem;color:var(--ink);border-left:3px solid var(--acc);padding:.25em .7em}
+.dh-lectura:empty{display:none}
+.dh-panel>h3{margin:.75em 0 .45em}
+.dh-barras{list-style:none;padding:0;margin:.5em 0 1em}
+.dh-fila{display:grid;align-items:center;gap:12px;grid-template-columns:210px minmax(0,1fr) 64px 108px;padding:8px 0;font-size:.88rem}
+.dh-fila+.dh-fila{border-top:1px solid var(--line)}
+.dh-fila strong,.dh-fila small{text-align:right}
+.dh-fila small{font-size:.85rem;color:var(--soft)}
+.dh-fila.dh-ref{color:var(--acc);font-weight:700}
+.dh-pista{display:block;width:100%;height:11px;background:var(--codebg);border-right:1px dashed var(--soft);border-radius:0 2px 2px 0}
+.dh-pista i{display:block;height:100%;background:var(--v-gris);border-radius:0 2px 2px 0}
+.dh-ref .dh-pista i{background:var(--acc)}
+.dh-nueva .dh-pista i{background:var(--v-azul)}
+.dh-duo{margin:12px 0 18px}
+.dh-duo article{border:1px solid var(--line);border-radius:12px;padding:14px}
+.dh-duo h3{margin:.25em 0}
+.dh-duo p{margin:.65em 0;font-size:.94rem}
+.dh-duo .f{white-space:normal}
+.dh-num{border-left:3px solid var(--acc);background:var(--bg);padding:.5em .75em;margin:.7em 0}
+.dh-num span{display:block;color:var(--soft);font-size:.81rem}
+.dh-num strong{font-size:1.13rem}
+.dh-control th,.dh-control td{white-space:normal}
+.dh-control td:first-child,.dh-control th:first-child{text-align:left}
+#s-investigacion summary{font-weight:600;padding:6px 0}
+#s-nota .f{white-space:normal}
+@media (max-width:680px){
+  .dh-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dh-fila{grid-template-columns:minmax(0,1fr) 63px;gap:4px 8px;padding:7px 0}
+  .dh-fila .dh-pista{grid-area:2/1/3/3;height:8px}
+  .dh-fila small{grid-area:3/1/4/3;text-align:left;font-size:.78rem}
+  .dh-fila strong{grid-area:1/2}
+  .dh-duo article{padding:10px}
+  .dh-control th,.dh-control td{font-size:.8rem;padding:.45em .2em}
+}
+@media print{.dh-tabs,.dh-lectura{display:none}#s-investigacion .dh-panel[hidden]{display:block}.dh-duo article,.dh-panel{break-inside:avoid}}
+
+/* Fin css-ampliacion */
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Práctica de delta hedging · resumen visual</h1>
+    <p class="sub">MIAX · Derivados financieros · clases del 11 y 12 de diciembre · entrega el 12 de enero de 2027 a las 23:59</p>
+  </div>
+  <button id="tema" title="Cambiar tema">◐ Tema</button>
+</header>
+<div id="errores" hidden></div>
+<noscript><p class="aviso">Los gráficos necesitan JavaScript. El texto y las tablas se leen igual.</p></noscript>
+<nav class="idx" aria-label="Secciones">
+  <a href="#s-resumen">En 30 segundos</a><a href="#solucion">Solución</a><a href="#s-clases">Clases</a><a href="#s-cartera">La cartera</a><a href="#s-p1">Parte 1</a>
+  <a href="#s-motor">El motor</a><a href="#s-nota">La nota M</a><a href="#s-investigacion">Pruebas de volatilidad</a><a href="#s-cubrir">Qué consigue cubrir</a><a href="#s-extremos">Dónde se juega</a>
+  <a href="#s-queda">Lo que queda</a><a href="#s-palancas">Palancas</a><a href="#s-extra">Extra WTI</a><a href="#s-defensa">Defensa</a><a href="#s-plan">Plan</a>
+</nav>
+
+<section class="card" id="s-resumen">
+  <h2>La práctica en 30 segundos</h2>
+  <p class="lead">Eres la mesa de riesgos de un banco con una cartera de opciones sobre el S&amp;P 500 durante 2024 y 2025. Cada día compras o vendes índice para <b>anular la dirección</b>, de forma que el resultado diario se mueva lo menos posible y pagues pocas comisiones. No se premia ganar dinero, sino la estabilidad: «cubrir es reducir», como se dijo el 4 de diciembre.</p>
+  <div class="flujo">
+    <div class="fase">
+      <div class="fase-c"><span class="pts">2 puntos</span><b>Parte 1 · Diagnóstico</b></div>
+      <span class="nota">Una foto de la cartera el 2 de enero de 2024</span>
+      <ol><li>Valor latente (MTM) de cada posición <span class="nota">· 0,5</span></li><li>Volatilidad implícita y griegas <span class="nota">· 0,5</span></li><li>Estrés: −5 % en el SPX y +5 puntos de IV a la vez <span class="nota">· 1,0</span></li></ol>
+    </div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="fase dest">
+      <div class="fase-c"><span class="pts">8 puntos</span><b>Parte 2 · Tu algoritmo</b></div>
+      <span class="nota">Programas una función y el motor oficial la prueba</span>
+      <ul><li><code>mi_delta_hedge(estado)</code> devuelve cuántas unidades de SPX quieres tener</li><li>Se evalúa con <b>datos ocultos</b>, no con los de práctica</li><li>Superar al baseline (M &gt; 0) da 4 puntos; los otros 4 dependen de tu puesto en la clase</li></ul>
+    </div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="fase">
+      <div class="fase-c"><span class="pts">+1 extra</span><b>Futuros del WTI</b></div>
+      <span class="nota">Opcional</span>
+      <ul><li>Mejorar la estrategia del notebook de la clase 1 (largo solo en backwardation)</li></ul>
+    </div>
+  </div>
+  <p class="nota">Los datos son los mismos que los del ejercicio de clase <code>clase_4/ejercicio_practica</code>. El contacto para dudas está en el enunciado.</p>
+</section>
+
+<section class="card" id="s-clases">
+  <h2>De qué clase sale cada pieza</h2>
+  <p class="lead">Las griegas y el delta hedging se explican en las clases del 11 y 12 de diciembre; la práctica es su aplicación directa. Lo demás viene de las clases del 4 y 5.</p>
+  <div class="tabla"><table class="texto">
+    <thead><tr><th>Clase</th><th>Qué se vio</th><th>Dónde lo usas</th></tr></thead>
+    <tbody>
+      <tr><td>4 dic · Futuros</td><td>Delta 1, cobertura con beta, carry r − q, «cubrir es reducir»</td><td><span class="chip parte">Parte 2</span> tu cobertura con SPX: el motor financia tu posición a r y te hace pagar el dividendo q si estás corto. Es la cobertura con beta, pero con un ratio (la delta) que cambia cada día</td></tr>
+      <tr><td>5 dic · Opciones</td><td>Prima, valor intrínseco y temporal, liquidación por diferencias</td><td><span class="chip parte">1.1</span> MTM · <span class="chip parte">Motor</span> al vencer se cobra el payoff en caja</td></tr>
+      <tr><td>5 dic · <code>02_opciones_volatilidad</code></td><td>Black-Scholes no predice: se invierte para sacar la IV (con <code>brentq</code>). Skew: las puts fuera de dinero cotizan más caras</td><td><span class="chip parte">1.2</span> IV de cada opción · <span class="chip parte">Parte 2</span> pista 1 (IV real) y pista 3 (relación del índice y la IV)</td></tr>
+      <tr><td>11-12 dic · <code>03_griegas</code></td><td>Fórmulas, aditividad de las griegas, atribución del P&amp;L por Taylor</td><td><span class="chip parte">1.2</span> griegas de la cartera · <span class="chip parte">1.3</span> exacto frente a griegas</td></tr>
+      <tr><td>11-12 dic · <code>04_delta_hedging</code></td><td>Rebalanceo, frecuencia frente a costes, Gamma frente a Theta, IV frente a volatilidad realizada</td><td><span class="chip parte">Parte 2</span> entera</td></tr>
+      <tr><td>11-12 dic · <code>ejercicio_baseline</code></td><td>Construir el baseline paso a paso</td><td><span class="chip parte">Parte 2</span> es el esqueleto de tu función</td></tr>
+      <tr><td>4 dic · <code>01_futuros_petroleo</code></td><td>Contango, backwardation, roll y estrategia con la curva</td><td><span class="chip parte">Extra</span></td></tr>
+      <tr><td>Módulo 1</td><td>Sesgo de anticipación, validación fuera de muestra, colas gruesas</td><td><span class="chip parte">Parte 2</span> el motor no deja mirar al futuro, los datos ocultos son una prueba fuera de muestra y los días extremos deciden la nota</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card" id="s-cartera">
+  <h2>La cartera: una put vendida debajo y una call comprada encima, renovadas cada trimestre</h2>
+  <p class="lead">Cada trimestre vence una pareja y se abre otra: <b>vendes 25 puts</b> ≈ 4 % por debajo del SPX y <b>compras 10 calls</b> ≈ 3 % por encima. Además hay una pareja anual (−10 puts y +5 calls, ≈ 5 % a cada lado). Cada contrato vale 100 $ por punto.</p>
+  <div class="leyenda" id="leyTiempo"></div>
+  <svg id="gTiempo" role="img" aria-label="S&amp;P 500 de 2024 a 2025 con los strikes de las puts vendidas y las calls compradas de cada periodo"></svg>
+  <details><summary>Ver los datos: las 20 opciones y si el SPX llegó a cruzar su strike</summary><div id="tTiempo"></div></details>
+  <div class="dos" style="margin-top:10px">
+    <div>
+      <h3>Perfil a vencimiento de la primera pareja trimestral</h3>
+      <svg id="gPerfil" role="img" aria-label="Resultado a vencimiento de 25 puts 4.550 vendidas y 10 calls 4.900 compradas según el SPX"></svg>
+      <p class="nota">Resultado al vencimiento del 15 de marzo de 2024 con las primas de entrada (46,00 y 40,42). Debajo de 4.550 pierdes 2.500 $ por punto; encima de 4.900 ganas 1.000 $ por punto; en medio te quedas la prima neta.</p>
+      <details><summary>Ver los datos</summary><div id="tPerfil"></div></details>
+    </div>
+    <div>
+      <h3>Qué es y qué signos tiene</h3>
+      <p>Put vendida más call comprada de distinto strike es el <b>túnel o <i>risk reversal</i></b> de la presentación de estrategias, pero desequilibrado: 2,5 puts vendidas por cada call. Cobras prima y asumes las caídas. Mi interpretación: es la posición de un banco que vende protección a fondos <i>(aclaración mía)</i>.</p>
+      <div class="tabla"><table>
+        <thead><tr><th>Pata</th><th>Δ</th><th>Γ</th><th>Θ</th><th>Vega</th></tr></thead>
+        <tbody>
+          <tr><td>Put vendida (−25 y −10)</td><td>+</td><td>−</td><td>+</td><td>−</td></tr>
+          <tr><td>Call comprada (+10 y +5)</td><td>+</td><td>+</td><td>−</td><td>+</td></tr>
+        </tbody>
+        <tfoot><tr><td>Cartera (pesan más las puts)</td><td>+</td><td>−</td><td>+</td><td>−</td></tr></tfoot>
+      </table></div>
+      <p class="nota">Signos de la presentación de sensibilidades (p. 47). En el primer cierre la cartera tiene vega y gamma negativas, con theta positiva. Un día tranquilo puede favorecerla y una subida de IV puede perjudicarla. Los signos netos pueden cambiar a lo largo de la práctica.</p>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="s-p1">
+  <h2><span class="paso">1</span>Parte 1 en un dibujo</h2>
+  <p class="lead">Una foto de la cartera al cierre del 2 de enero de 2024 con las mismas piezas que usa el motor.</p>
+  <div class="cadena">
+    <div class="caja"><b>Entradas</b><span>S = cierre de las 16:00 (4.744,18)</span><span>r = T-bill del día (5,21 %)</span><span>q = 1,2 %</span><span>T = días naturales / 365</span></div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="caja"><b>1.1 MTM</b><span>contratos × (mid − precio_entrada) × 100</span><span>contratos &lt; 0 = vendida</span></div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="caja"><b>1.2 IV</b><span><code>iv(mid, S, K, T, r, q, tipo)</code></span><span>la σ que hace que Black-Scholes dé el mid</span></div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="caja dest"><b>1.2 Griegas de la cartera</b><span><code>griegas(…, IV)</code> × contratos × 100</span><span>y se suman (aditividad)</span></div>
+  </div>
+  <h3>1.3 Estrés: el mismo choque calculado de dos formas</h3>
+  <div class="ecuacion">
+    <div class="caja dest"><b>Exacto</b><span>Σ contratos × 100 × [BS(0,95·S, K, T − 1/365, r, q, IV + 0,05) − mid]</span></div>
+    <div class="flecha" aria-hidden="true">≈</div>
+    <div class="terminos"><span class="term">Δ·δS</span>+<span class="term">½·Γ·δS²</span>+<span class="term">Θ·1</span>+<span class="term">Vega·5</span>+<span class="term res">residuo</span></div>
+  </div>
+  <details><summary>Predicción de signos (inténtalo antes de abrirlo)</summary>
+    <div class="tabla"><table class="texto">
+      <thead><tr><th>Término</th><th>Signo</th><th>Por qué</th></tr></thead>
+      <tbody>
+        <tr><td>Δ·δS</td><td>−</td><td>Δ &gt; 0 y el SPX cae: es el término grande</td></tr>
+        <tr><td>½·Γ·δS²</td><td>−</td><td>Γ &lt; 0; el cuadrado siempre es positivo</td></tr>
+        <tr><td>Θ·1</td><td>+</td><td>Θ &gt; 0, y en un solo día es pequeño</td></tr>
+        <tr><td>Vega·5</td><td>−</td><td>Vega &lt; 0 y la IV sube 5 puntos</td></tr>
+        <tr><td>Residuo</td><td>grande</td><td>−5 % en un día son ≈ 5 desviaciones típicas diarias y Taylor es local: gamma y vega cambian durante el movimiento (la vega de la call cae al alejarse del dinero)</td></tr>
+      </tbody>
+    </table></div>
+  </details>
+  <p class="aviso"><b>Trampas:</b> vega × 5, no × 0,05 · theta × 1 día · los dos choques a la vez · el S del cierre de las 16:00, no el de la primera barra · <code>precio_entrada</code> solo sirve para la 1.1.</p>
+</section>
+
+<section class="card" id="s-motor">
+  <h2><span class="paso">2</span>Parte 2 · cómo funciona el motor</h2>
+  <p class="lead">El motor recorre 3.448 barras horarias en 496 sesiones. Tú solo decides <b>cuántas unidades de SPX quieres tener</b>; él opera la diferencia y lleva la caja.</p>
+  <div class="horas" aria-hidden="true"><span>10:00</span><span>11:00</span><span>12:00</span><span>13:00</span><span>14:00</span><span>15:00</span><span class="dest">16:00<span class="m-no"> · cierre</span></span></div>
+  <div class="carril">
+    <div class="carril-t">Cada hora<small>10:00 a 15:00</small></div>
+    <div class="pasos"><span class="caja">estado</span>→<span class="caja dest" style="border:2px solid var(--acc)"><code>mi_delta_hedge(estado)</code></span>→<span class="caja">posición objetivo</span>→<span class="caja">el motor opera la diferencia al spot y cobra 2,5 pb del nominal</span></div>
+  </div>
+  <div class="carril">
+    <div class="carril-t">16:00<small>cierre del día</small></div>
+    <div class="pasos"><span class="caja">valora las opciones con el mid real</span>→<span class="caja">altas del roll (prima con la caja) y vencimientos (payoff a la caja)</span>→<span class="caja" style="border:2px solid var(--acc)">tu función, ya con los precios de hoy</span>→<span class="caja">valor total → P&amp;L del día</span></div>
+  </div>
+  <div class="carril">
+    <div class="carril-t">Noche</div>
+    <div class="pasos"><span class="caja">la caja cobra el tipo r</span>+<span class="caja">tu posición cobra el dividendo q (si estás corto, lo pagas)</span></div>
+  </div>
+  <div class="dos">
+    <div>
+      <h3>Qué recibes en <code>estado</code></h3>
+      <p><span class="chip">timestamp</span><span class="chip">fecha</span><span class="chip">hora</span><span class="chip">es_cierre</span><span class="chip">spot</span><span class="chip">r</span><span class="chip">q</span><span class="chip">pos_actual</span><span class="chip">cartera_activa</span><span class="chip">precios_opciones</span><span class="chip">historial_spot</span></p>
+      <p class="nota">Devuelves la <b>posición objetivo</b>, no la orden: devolver <code>estado["pos_actual"]</code> es no operar. Si la delta de la cartera es +1.200, devuelves −1.200.</p>
+    </div>
+    <div>
+      <h3>Trampas del motor</h3>
+      <ul class="compacta">
+        <li><code>precios_opciones</code> es del último cierre: con el spot de ahora no saques la IV; hazlo a las 16:00 y guárdala.</li>
+        <li>Día 0: <code>precios_opciones</code> está vacío hasta el cierre.</li>
+        <li>Día de roll: las opciones nuevas aparecen en <code>cartera_activa</code> desde las 10:00, pero no tienen precio ni cuentan en el P&amp;L hasta el cierre.</li>
+        <li>Día de vencimiento: las que vencen siguen vivas hasta la liquidación de las 16:00.</li>
+        <li>La celda de evaluación ejecuta el motor tres veces: reinicia tu caché cuando <code>historial_spot</code> tenga un solo elemento.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="s-nota">
+  <h2><span class="paso">3</span>Parte 2 · la nota M</h2>
+  <div class="f">Error = desv. típica del P&amp;L diario × √252 + comisiones × 252/N &nbsp;&nbsp;⟶&nbsp;&nbsp; M = 10 × máx(0, 1 − Error / Error<sub>baseline</sub>)</div>
+  <div class="tiles" id="tilesNota"></div>
+  <h3>De qué está hecho el error del baseline</h3>
+  <div class="seg" id="seg" role="img"></div>
+  <div class="leyenda" id="segLey"></div>
+  <p class="nota">El peso directo de las comisiones del profesor equivale a unos 0,47 puntos de M. Si cambiamos cuándo operamos, también puede variar la dispersión del resultado diario.</p>
+  <h3>La escala de M es estrecha</h3>
+  <svg id="gRegla" role="img" aria-label="Escala de M: 0 es el baseline, entre 0,5 y 0,6 la IV real, 0,95 la solución propuesta, 1 muy bueno y 1,1 muy difícil"></svg>
+  <p class="nota">M = 1 significa un 10 % menos de error que el profesor. Si lo igualas o lo superas en error, M se queda en cero. Usa el error anual para comparar dos estrategias empatadas a cero.</p>
+  <p><b>La solución final del notebook alcanza M = 0,954</b> (0,9538) con 365.796 $ de error anual. La versión anterior (v4: banda de Whalley-Wilmott al cierre) daba 0,9039 con 367.815 $, y sin banda se obtenía 0,6857. Las comisiones de los dos años bajan de 41.231 a 26.036 y a 24.561 $, y la desviación diaria de 22.404 a 22.335 y a 22.255 $. Puedes <a href="#s-investigacion">comparar las mejoras por periodo</a> o <a href="#solucion">repasar la solución paso a paso</a>.</p>
+  <p class="nota">Ojo: la nota se calcula con datos ocultos, así que 0,95 es una referencia, no una promesa.</p>
+  <details><summary>Ver los datos</summary><div id="tRegla"></div></details>
+</section>
+
+<!-- Inicio pruebas-volatilidad -->
+<section class="card" id="s-investigacion" aria-labelledby="tit-pruebas">
+  <h2 id="tit-pruebas">Qué cambia al gestionar la volatilidad</h2>
+  <p class="lead">El notebook consigue <b>M = 0,9039</b> con la IV de cada opción, un ajuste de la delta por vega y una banda para evitar operaciones pequeñas. Antes de añadir otra regla, comprueba si ayuda en periodos distintos.</p>
+  <p class="nota"><b>Nota del 13 de diciembre.</b> Esta sección recoge la ronda anterior, que mantenía la versión 4 (M = 0,9039). Después, la banda mínima con datos horarios (la «Idea 1 de Gemini», fila «Banda mínima con datos horarios» de las tablas) se validó en 60 escenarios nuevos y se adoptó como <a href="#solucion">solución final</a>: M = 0,9538.</p>
+  <div class="dh-tabs" role="group" aria-label="Periodo de comparación" hidden>
+    <button type="button" aria-controls="dh-total" aria-pressed="false">Todo el periodo</button>
+<button type="button" aria-controls="dh-2024" aria-pressed="false">2024</button>
+<button type="button" aria-controls="dh-2025" aria-pressed="false">2025</button>
+<button type="button" aria-controls="dh-sin_abril" aria-pressed="false">Sin abril de 2025</button>
+  </div>
+  <div class="dh-lectura" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div class="dh-panel" id="dh-total" data-lectura="Prueba a elegir 2024. Verás por qué la mayor M del periodo completo puede resultar engañosa.">
+<h3>Todo el periodo · M y error anual</h3>
+<p class="nota">Profesor · 404.363 $ de error · 495 cambios diarios</p>
+<ul class="dh-barras">
+<li class="dh-fila dh-ref" data-regla="actual"><span>Notebook actual</span><span class="dh-pista" aria-hidden="true"><i style="width:82.1684%"></i></span><strong>0,9039</strong><small>367.815 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="huecos"><span>Ajuste de IV en huecos</span><span class="dh-pista" aria-hidden="true"><i style="width:82.9010%"></i></span><strong>0,9119</strong><small>367.489 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="curvatura"><span>Banda con vanna y volga</span><span class="dh-pista" aria-hidden="true"><i style="width:87.0163%"></i></span><strong>0,9572</strong><small>365.658 $</small></li>
+<li class="dh-fila " data-regla="vanna"><span>Banda con vanna</span><span class="dh-pista" aria-hidden="true"><i style="width:86.9852%"></i></span><strong>0,9568</strong><small>365.672 $</small></li>
+<li class="dh-fila " data-regla="superficie"><span>IV conjunta a diario</span><span class="dh-pista" aria-hidden="true"><i style="width:74.5835%"></i></span><strong>0,8204</strong><small>371.189 $</small></li>
+<li class="dh-fila " data-regla="realizada"><span>IV y volatilidad realizada</span><span class="dh-pista" aria-hidden="true"><i style="width:66.2688%"></i></span><strong>0,7290</strong><small>374.887 $</small></li>
+</ul>
+<details><summary>Ver las diez reglas, comisiones y operaciones</summary>
+<div class="tabla" role="region" aria-label="Resultados detallados" tabindex="0"><table><thead><tr><th>Regla</th><th>M</th><th>Error anual</th><th>Coste del tramo</th><th>Operaciones</th></tr></thead><tbody>
+<tr><td>Profesor · IV fija del 18 %</td><td>0,0000</td><td>404.363 $</td><td>37.638 $</td><td>496</td></tr>
+<tr><td>Notebook actual</td><td>0,9039</td><td>367.815 $</td><td>26.036 $</td><td>126</td></tr>
+<tr><td>IV conjunta a diario</td><td>0,8204</td><td>371.189 $</td><td>22.835 $</td><td>98</td></tr>
+<tr><td>IV y volatilidad realizada</td><td>0,7290</td><td>374.887 $</td><td>32.094 $</td><td>155</td></tr>
+<tr><td>Ajuste de IV en huecos</td><td>0,9119</td><td>367.489 $</td><td>25.673 $</td><td>120</td></tr>
+<tr><td>Banda con vanna</td><td>0,9568</td><td>365.672 $</td><td>24.091 $</td><td>100</td></tr>
+<tr><td>Banda con vanna y volga</td><td>0,9572</td><td>365.658 $</td><td>23.922 $</td><td>98</td></tr>
+<tr><td>Banda mínima con datos horarios</td><td>0,9538</td><td>365.796 $</td><td>24.561 $</td><td>94</td></tr>
+<tr><td>IV filtrada y k por plazo</td><td>0,9158</td><td>367.333 $</td><td>25.089 $</td><td>113</td></tr>
+<tr><td>Mínimo y filtro por plazo</td><td>0,9570</td><td>365.665 $</td><td>24.155 $</td><td>92</td></tr>
+</tbody></table></div><p class="nota">Las comisiones corresponden al periodo seleccionado. La métrica las anualiza multiplicando por 252 y dividiendo por el número de cambios diarios.</p></details></div>
+<div class="dh-panel" id="dh-2024" data-lectura="Con vanna y volga, M cae de 0,8185 a 0,6476. La ampliación pierde frente al notebook en los dos semestres de 2024.">
+<h3>2024 · M y error anual</h3>
+<p class="nota">Profesor · 245.815 $ de error · 250 cambios diarios</p>
+<ul class="dh-barras">
+<li class="dh-fila dh-ref" data-regla="actual"><span>Notebook actual</span><span class="dh-pista" aria-hidden="true"><i style="width:74.4088%"></i></span><strong>0,8185</strong><small>225.695 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="huecos"><span>Ajuste de IV en huecos</span><span class="dh-pista" aria-hidden="true"><i style="width:75.3379%"></i></span><strong>0,8287</strong><small>225.444 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="curvatura"><span>Banda con vanna y volga</span><span class="dh-pista" aria-hidden="true"><i style="width:58.8737%"></i></span><strong>0,6476</strong><small>229.895 $</small></li>
+<li class="dh-fila " data-regla="vanna"><span>Banda con vanna</span><span class="dh-pista" aria-hidden="true"><i style="width:58.8737%"></i></span><strong>0,6476</strong><small>229.895 $</small></li>
+<li class="dh-fila " data-regla="superficie"><span>IV conjunta a diario</span><span class="dh-pista" aria-hidden="true"><i style="width:40.6963%"></i></span><strong>0,4477</strong><small>234.811 $</small></li>
+<li class="dh-fila " data-regla="realizada"><span>IV y volatilidad realizada</span><span class="dh-pista" aria-hidden="true"><i style="width:48.1891%"></i></span><strong>0,5301</strong><small>232.785 $</small></li>
+</ul>
+<details><summary>Ver las diez reglas, comisiones y operaciones</summary>
+<div class="tabla" role="region" aria-label="Resultados detallados" tabindex="0"><table><thead><tr><th>Regla</th><th>M</th><th>Error anual</th><th>Coste del tramo</th><th>Operaciones</th></tr></thead><tbody>
+<tr><td>Profesor · IV fija del 18 %</td><td>0,0000</td><td>245.815 $</td><td>14.277 $</td><td>251</td></tr>
+<tr><td>Notebook actual</td><td>0,8185</td><td>225.695 $</td><td>10.713 $</td><td>56</td></tr>
+<tr><td>IV conjunta a diario</td><td>0,4477</td><td>234.811 $</td><td>8.953 $</td><td>37</td></tr>
+<tr><td>IV y volatilidad realizada</td><td>0,5301</td><td>232.785 $</td><td>11.999 $</td><td>67</td></tr>
+<tr><td>Ajuste de IV en huecos</td><td>0,8287</td><td>225.444 $</td><td>10.506 $</td><td>53</td></tr>
+<tr><td>Banda con vanna</td><td>0,6476</td><td>229.895 $</td><td>9.683 $</td><td>43</td></tr>
+<tr><td>Banda con vanna y volga</td><td>0,6476</td><td>229.895 $</td><td>9.683 $</td><td>43</td></tr>
+<tr><td>Banda mínima con datos horarios</td><td>0,8228</td><td>225.588 $</td><td>10.334 $</td><td>47</td></tr>
+<tr><td>IV filtrada y k por plazo</td><td>0,8760</td><td>224.281 $</td><td>10.239 $</td><td>48</td></tr>
+<tr><td>Mínimo y filtro por plazo</td><td>0,8668</td><td>224.507 $</td><td>9.844 $</td><td>43</td></tr>
+</tbody></table></div><p class="nota">Las comisiones corresponden al periodo seleccionado. La métrica las anualiza multiplicando por 252 y dividiendo por el número de cambios diarios.</p></details></div>
+<div class="dh-panel" id="dh-2025" data-lectura="La curvatura completa sí ayuda en 2025. En este corte, casi todo el efecto se consigue ya con vanna.">
+<h3>2025 · M y error anual</h3>
+<p class="nota">Profesor · 518.783 $ de error · 245 cambios diarios</p>
+<ul class="dh-barras">
+<li class="dh-fila dh-ref" data-regla="actual"><span>Notebook actual</span><span class="dh-pista" aria-hidden="true"><i style="width:84.8148%"></i></span><strong>0,9330</strong><small>470.383 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="huecos"><span>Ajuste de IV en huecos</span><span class="dh-pista" aria-hidden="true"><i style="width:85.4342%"></i></span><strong>0,9398</strong><small>470.029 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="curvatura"><span>Banda con vanna y volga</span><span class="dh-pista" aria-hidden="true"><i style="width:94.1740%"></i></span><strong>1,0359</strong><small>465.042 $</small></li>
+<li class="dh-fila " data-regla="vanna"><span>Banda con vanna</span><span class="dh-pista" aria-hidden="true"><i style="width:94.0730%"></i></span><strong>1,0348</strong><small>465.100 $</small></li>
+<li class="dh-fila " data-regla="superficie"><span>IV conjunta a diario</span><span class="dh-pista" aria-hidden="true"><i style="width:82.9091%"></i></span><strong>0,9120</strong><small>471.470 $</small></li>
+<li class="dh-fila " data-regla="realizada"><span>IV y volatilidad realizada</span><span class="dh-pista" aria-hidden="true"><i style="width:70.0864%"></i></span><strong>0,7710</strong><small>478.788 $</small></li>
+</ul>
+<details><summary>Ver las diez reglas, comisiones y operaciones</summary>
+<div class="tabla" role="region" aria-label="Resultados detallados" tabindex="0"><table><thead><tr><th>Regla</th><th>M</th><th>Error anual</th><th>Coste del tramo</th><th>Operaciones</th></tr></thead><tbody>
+<tr><td>Profesor · IV fija del 18 %</td><td>0,0000</td><td>518.783 $</td><td>23.361 $</td><td>245</td></tr>
+<tr><td>Notebook actual</td><td>0,9330</td><td>470.383 $</td><td>15.323 $</td><td>70</td></tr>
+<tr><td>IV conjunta a diario</td><td>0,9120</td><td>471.470 $</td><td>13.883 $</td><td>61</td></tr>
+<tr><td>IV y volatilidad realizada</td><td>0,7710</td><td>478.788 $</td><td>20.095 $</td><td>88</td></tr>
+<tr><td>Ajuste de IV en huecos</td><td>0,9398</td><td>470.029 $</td><td>15.167 $</td><td>67</td></tr>
+<tr><td>Banda con vanna</td><td>1,0348</td><td>465.100 $</td><td>14.408 $</td><td>57</td></tr>
+<tr><td>Banda con vanna y volga</td><td>1,0359</td><td>465.042 $</td><td>14.239 $</td><td>55</td></tr>
+<tr><td>Banda mínima con datos horarios</td><td>0,9953</td><td>467.149 $</td><td>14.227 $</td><td>47</td></tr>
+<tr><td>IV filtrada y k por plazo</td><td>0,9345</td><td>470.305 $</td><td>14.850 $</td><td>65</td></tr>
+<tr><td>Mínimo y filtro por plazo</td><td>0,9861</td><td>467.627 $</td><td>14.311 $</td><td>49</td></tr>
+</tbody></table></div><p class="nota">Las comisiones corresponden al periodo seleccionado. La métrica las anualiza multiplicando por 252 y dividiendo por el número de cambios diarios.</p></details></div>
+<div class="dh-panel" id="dh-sin_abril" data-lectura="Al excluir abril, la regla de huecos apenas sube de 0,7188 a 0,7291. Mayo conserva la memoria de abril.">
+<h3>Sin abril de 2025 · M y error anual</h3>
+<p class="nota">Profesor · 299.963 $ de error · 474 cambios diarios</p>
+<ul class="dh-barras">
+<li class="dh-fila dh-ref" data-regla="actual"><span>Notebook actual</span><span class="dh-pista" aria-hidden="true"><i style="width:65.3438%"></i></span><strong>0,7188</strong><small>278.403 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="huecos"><span>Ajuste de IV en huecos</span><span class="dh-pista" aria-hidden="true"><i style="width:66.2853%"></i></span><strong>0,7291</strong><small>278.092 $</small></li>
+<li class="dh-fila dh-nueva" data-regla="curvatura"><span>Banda con vanna y volga</span><span class="dh-pista" aria-hidden="true"><i style="width:73.4204%"></i></span><strong>0,8076</strong><small>275.738 $</small></li>
+<li class="dh-fila " data-regla="vanna"><span>Banda con vanna</span><span class="dh-pista" aria-hidden="true"><i style="width:73.4477%"></i></span><strong>0,8079</strong><small>275.729 $</small></li>
+<li class="dh-fila " data-regla="superficie"><span>IV conjunta a diario</span><span class="dh-pista" aria-hidden="true"><i style="width:57.7546%"></i></span><strong>0,6353</strong><small>280.907 $</small></li>
+<li class="dh-fila " data-regla="realizada"><span>IV y volatilidad realizada</span><span class="dh-pista" aria-hidden="true"><i style="width:14.6890%"></i></span><strong>0,1616</strong><small>295.117 $</small></li>
+</ul>
+<details><summary>Ver las diez reglas, comisiones y operaciones</summary>
+<div class="tabla" role="region" aria-label="Resultados detallados" tabindex="0"><table><thead><tr><th>Regla</th><th>M</th><th>Error anual</th><th>Coste del tramo</th><th>Operaciones</th></tr></thead><tbody>
+<tr><td>Profesor · IV fija del 18 %</td><td>0,0000</td><td>299.963 $</td><td>31.600 $</td><td>475</td></tr>
+<tr><td>Notebook actual</td><td>0,7188</td><td>278.403 $</td><td>22.063 $</td><td>116</td></tr>
+<tr><td>IV conjunta a diario</td><td>0,6353</td><td>280.907 $</td><td>18.816 $</td><td>88</td></tr>
+<tr><td>IV y volatilidad realizada</td><td>0,1616</td><td>295.117 $</td><td>28.863 $</td><td>145</td></tr>
+<tr><td>Ajuste de IV en huecos</td><td>0,7291</td><td>278.092 $</td><td>21.716 $</td><td>110</td></tr>
+<tr><td>Banda con vanna</td><td>0,8079</td><td>275.729 $</td><td>20.118 $</td><td>90</td></tr>
+<tr><td>Banda con vanna y volga</td><td>0,8076</td><td>275.738 $</td><td>19.949 $</td><td>88</td></tr>
+<tr><td>Banda mínima con datos horarios</td><td>0,8041</td><td>275.843 $</td><td>20.588 $</td><td>84</td></tr>
+<tr><td>IV filtrada y k por plazo</td><td>0,7707</td><td>276.846 $</td><td>21.123 $</td><td>103</td></tr>
+<tr><td>Mínimo y filtro por plazo</td><td>0,8425</td><td>274.690 $</td><td>20.189 $</td><td>82</td></tr>
+</tbody></table></div><p class="nota">Las comisiones corresponden al periodo seleccionado. La métrica las anualiza multiplicando por 252 y dividiendo por el número de cambios diarios.</p></details></div>
+  <p class="nota">Las barras parten de cero y llegan hasta el objetivo de M = 1,1. Cuanto mayor sea M, menor es el error frente al profesor. Cada periodo utiliza su propia referencia. En los cortes se conservan las posiciones y la memoria de la trayectoria completa.</p>
+  <h3>Dos preguntas que se pueden comprobar</h3>
+  <div class="dos dh-duo">
+    <article>
+      <span class="chip parte">Estimación de la IV</span>
+      <h3>Si falta la put, ¿sirve mirar la call?</h3>
+      <p>El 19 de febrero de 2024, la IV de la put repitió el <b>20,80 %</b>. La call del mismo vencimiento subió 1,38 puntos de IV. Trasladar el cambio llevaría la put al <b>22,19 %</b>, usando los datos sin redondear.</p>
+      <div class="dh-num"><span>Error medio al ocultar una prima</span><strong>3,79 → 4,83 puntos</strong></div>
+      <p>Al ocultar 1.514 primas conocidas, la estimación por pareja mejora 583 veces. El pequeño ahorro en cobertura puede venir de operar menos, incluso si se estima peor la prima.</p>
+      <details><summary>Cómo se detecta un hueco</summary>
+      <p>El motor rellena la prima ausente con Black-Scholes. Si vuelve a salir la IV anterior, busco otras opciones de ese plazo que tengan IV nueva en los dos cierres. Si hay varias, pondero sus cambios por vega al cuadrado. Sin una compañera válida conservo la estimación previa.</p>
+      <p>Las 183 alertas incluyen los 175 huecos y 8 primas presentes. En 146 de los 175 había una compañera útil. El precio que usa el motor para valorar la cartera se mantiene. Solo cambio la IV con la que calculo las griegas.</p>
+      <p>Las pruebas de ocultación permiten medir el error cuando conocemos la respuesta. En otra prueba de nueve cierres consecutivos, trasladar cambios sí redujo el error medio de 7,71 a 7,06 puntos. Solo una de las 115 rachas reales duró nueve cierres. Cuando aparece el primer hueco aún desconocemos su duración.</p></details>
+    </article>
+    <article>
+      <span class="chip parte">Decisión de operar</span>
+      <h3>¿Cuánto añade volga a vanna?</h3>
+      <p>Vanna mide cómo cambia delta al variar la IV. Volga mide cómo cambia vega con la IV. En el primer cierre, la banda de 86,1 unidades pasa a 117,0 con vanna y a 117,6 al añadir volga.</p>
+      <div class="dh-num"><span>Ahorro anual por añadir solo volga</span><strong>13,83 $</strong></div>
+      <p>El coste anualizado baja 85,95 $ y la variabilidad anualizada sube 72,12 $. Frente a vanna, solo cambia la decisión de operar en cuatro de los 496 cierres.</p>
+      <details><summary>Fórmula y ejemplo con 100 unidades</summary>
+      <p>Si la posición se desviara 100 unidades del objetivo con esas bandas, la propuesta actual ajustaría la cobertura. Las dos ampliaciones esperarían.</p>
+      <div class="f">Γ<sub>ef</sub> = Γ + 2 · vanna · b + volga · b²</div>
+      <p>Suponemos que el cambio de IV en decimales es b veces el movimiento del índice, con b = −k/S. La fórmula sale de sustituir esa relación en la aproximación de segundo orden de la clase de griegas. Solo cambia la banda.</p>
+      <p>Con k = 0,20 se ahorran 2.156 $ frente a la propuesta actual. Con 0,10 o 0,40 en la cobertura y la banda, el error aumenta 2.121 $ y 4.000 $ respectivamente frente a la propuesta con el mismo k.</p></details>
+    </article>
+  </div>
+  <h3>¿Aguanta al cambiar los datos?</h3>
+  <p>Antes de comparar exigí ganar al menos 9 de 15 veces en cada lote, con ahorro mediano positivo y sin perder en los tres cortes de la práctica. Cada victoria significa menos error anual que el notebook en la misma trayectoria.</p>
+  <div class="tabla"><table class="dh-control"><thead><tr><th>Regla</th><th>Lote G</th><th>Lote H</th><th>Réplica J</th></tr></thead><tbody>
+    <tr><td>Solo huecos</td><td>10/15</td><td>7/15</td><td>11/30</td></tr>
+    <tr><td>Vanna y volga</td><td>11/15</td><td>6/15</td><td>14/30</td></tr>
+  </tbody></table></div>
+  <p><b>Las dos fallan el segundo lote.</b> Al repetir con cierres históricos de 2017–18, 2019–20 y 2021–22, ambas pierden los tres duelos. El índice, el VIX y los tipos son históricos, las primas y el intradía se simulan.</p>
+  <details><summary>Qué aprendimos de los ensayos anteriores</summary>
+    <ul class="compacta">
+      <li><b>Estimar juntas todas las IV.</b> Baja el coste, pero aumenta la variabilidad diaria. Conservar la IV individual cuando hay una prima nueva evita parte de ese deterioro.</li>
+      <li><b>Mezclar la IV con la volatilidad realizada.</b> La primera refleja la prima de hoy y la segunda resume movimientos pasados. Sustituir parte de la IV por la realizada en las griegas deja M en 0,7290.</li>
+      <li><b>Modificar la ejecución.</b> Operar solo hasta el borde de la banda ahorra comisiones, pero penaliza la cobertura y da M = 0,7657. Volver al centro obtiene 0,9039.</li>
+      <li><b>Usar la volatilidad horaria en la banda.</b> La regla de Gemini pone un mínimo a la tolerancia cuando la gamma de las opciones se compensa. Usa la volatilidad observada para decidir cuándo operar. Obtiene M = 0,9538 en la práctica.</li>
+      <li><b>Filtrar la IV y cambiar k con el plazo.</b> El filtro conserva un 85 % de la IV nueva y un 15 % de la estimación anterior. Obtiene M = 0,9158. Combinado con la banda mínima llega a 0,9570.</li>
+    </ul>
+    <p>Con los mismos 60 escenarios sintéticos, la banda mínima reduce el error 39 veces, el filtro por plazo 41 y la combinación 40. La banda mínima gana en las tres ventanas con cierres históricos, aunque falla el lote H. Las dos alternativas con filtro ganan en G y H y pierden las tres ventanas históricas. Al reducir a la mitad la sensibilidad del factor de mercado a las variaciones del índice, el ahorro mediano del filtro por plazo en G baja del 0,539 % al 0,004 %. Mantendría la regla del notebook y probaría primero el mínimo de banda con primas nuevas.</p>
+  </details>
+  <details><summary>Por qué a veces aparece M = 1,0033 en 2025</summary>
+    <p>El análisis por vencimientos arranca de cero el 20 de diciembre de 2024 y termina el 19 de diciembre de 2025. En ese caso M es 1,0033. Si conservas la posición y la memoria de 2024 y puntúas solo las sesiones de 2025, obtienes 0,9330. También cambian las fechas y los contratos incluidos.</p>
+    <p>En los diez casos antiguos, la banda mínima conseguía siete reducciones de error. Al aplicar el mínimo oficial de cero en M se convierten en cinco victorias, dos empates y tres derrotas. Conviene mirar ambos indicadores.</p>
+  </details>
+  <p class="aviso"><b>Conclusión para la práctica.</b> M = 1,1 exige un error de 359.883 $ en la muestra completa. A la mejor cifra observada le faltan otros 5.775 $ de ahorro anual. Los escenarios usan el mismo simulador calibrado con estos datos. La evaluación del profesor sigue pendiente.</p>
+  <p class="nota"><i>(aclaración mía)</i> Cálculos con las celdas 3, 12 y 14 del notebook de propuesta y los CSV del ejercicio. La comparación completa queda en <code>avances_delta_hedging.md</code> y en <code>lineas/ampliacion/INFORME.md</code>. <a href="#solucion">Volver a la solución paso a paso</a>.</p>
+</section>
+<script>
+(() => {
+  const box=document.getElementById('s-investigacion');
+  const nav=box.querySelector('.dh-tabs');
+  const keys=Array.from(nav.querySelectorAll('button'));
+  const panels=Array.from(box.querySelectorAll('.dh-panel'));
+  function choose(chosen) {
+    for(const k of keys) k.setAttribute('aria-pressed',String(k===chosen));
+    for(const p of panels) p.hidden=p.id!==chosen.getAttribute('aria-controls');
+    const active=panels.find(p=>!p.hidden);
+    box.querySelector('.dh-lectura').textContent=active.dataset.lectura;
+  }
+  for(const k of keys) k.addEventListener('click',()=>choose(k));
+  choose(keys[0]);
+  nav.hidden=false;
+})();
+</script>
+
+<!-- Fin pruebas-volatilidad -->
+<section class="card" id="s-cubrir">
+  <h2>Qué consigue cubrir: el error pasa de 1,68 M$ a 404 k$</h2>
+  <div class="leyenda" id="leyAcum"></div>
+  <svg id="gAcum" role="img" aria-label="P&amp;L acumulado sin cubrir, con el baseline y con la solución final, 2024 y 2025"></svg>
+  <p>Sin cubrir, la cartera es una apuesta alcista: gana 2,87 M$ con el mercado de 2024 y 2025, pero llega a perder 2,07 M$ desde un máximo. El baseline quita casi toda la dirección (unas tres cuartas partes del error); lo que queda son saltos, sobre todo en abril de 2025 (franja sombreada).</p>
+  <p>La línea naranja es la <a href="#solucion">solución final</a> (M = 0,954). Va casi pegada al baseline porque las dos quitan la dirección. Acaba en −0,14 M$ frente a −0,26 M$, pero eso no puntúa: la nota mira cuánto se mueve el P&amp;L cada día y cuánto pagas en comisiones, no el saldo final.</p>
+  <details><summary>Ver los datos (último día de cada mes)</summary><div id="tAcum"></div></details>
+</section>
+
+<section class="card" id="s-extremos">
+  <h2>Dónde se juega la nota: diez días son el 55 % de la varianza</h2>
+  <p class="lead">Resultado diario del baseline. En azul, los diez días más extremos: seis son de abril de 2025 (aranceles: −4,8 %, −6,0 % y +9,6 % en el SPX). Son colas gruesas.</p>
+  <svg id="gDiario" role="img" aria-label="P&amp;L diario del baseline con los diez días más extremos destacados"></svg>
+  <details><summary>Ver los diez días más extremos</summary><div id="tDiario"></div></details>
+  <h3>El peor día: 2 de abril de 2025</h3>
+  <div class="dos">
+    <div><svg id="gAbril" role="img" aria-label="Variación del 1 al 2 de abril de 2025 del SPX, la put 5.450 y la call 5.850"></svg>
+      <details><summary>Ver los datos</summary><div id="tAbril"></div></details></div>
+    <div>
+      <p>El SPX cerró subiendo un 0,6 %, pero la put que vendes subió un 30 % y la call que compras cayó un 24 %. El baseline perdió <b>212.376 $</b>, su peor día.</p>
+      <p>Una posible explicación es que el índice y las primas se hayan tomado en momentos distintos <i>(aclaración mía)</i>. El CSV de opciones contiene fecha y carece de hora. Los datos no permiten confirmar la causa ni cuantificar qué parte del error corresponde al desfase.</p>
+      <p class="nota">Faltan 175 de 1.984 observaciones de opción. El motor las valora con Black-Scholes y la última IV válida, con un respaldo del 15 % si todavía no conoce ninguna. El <a href="#s-investigacion">experimento de huecos</a> estudia cómo afecta a la cobertura.</p>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="s-queda">
+  <h2>Lo que queda tras cubrir la delta: la parábola de Gamma contra Theta</h2>
+  <p class="lead">La cartera sigue corta en gamma y en vega. Un día cubierto se parece a esta parábola de <code>04_delta_hedging</code>: con movimientos pequeños ganas la theta; con saltos grandes pierdes, y la pérdida crece con el cuadrado del salto.</p>
+  <div class="dos">
+    <div><svg id="gParabola" role="img" aria-label="P&amp;L de un día cubierto en thetas según el movimiento en desviaciones típicas: 1 menos z al cuadrado"></svg>
+      <details><summary>Ver los datos</summary><div id="tParabola"></div></details></div>
+    <div>
+      <ul class="compacta">
+        <li><b>Eje horizontal:</b> movimiento del día medido en desviaciones típicas implícitas, z = δS / (S·σ<sub>imp</sub>/√252).</li>
+        <li><b>Eje vertical:</b> resultado del día en múltiplos de la theta, 1 − z².</li>
+        <li>Si la volatilidad realizada queda por debajo de la implícita, ganas (calma); si queda por encima, pierdes (abril de 2025).</li>
+        <li>Esto no lo arregla el SPX: harían falta otras opciones para cubrir gamma y vega. Por eso M &gt; 1 ya es muy bueno.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="s-palancas">
+  <h2>Palancas para mejorar al baseline</h2>
+  <div class="tiles">
+    <div class="tile dest"><span>Punto de control</span><b>M ≈ 0,5–0,6</b><small>con la IV real y rebalanceo diario, en los datos de práctica</small></div>
+    <div class="tile"><span>Para aprender de cada intento</span><b>P&amp;L ~ δS y δS²</b><small>pendiente con δS = delta que te queda; con δS², negativa = corto en gamma</small></div>
+  </div>
+  <div class="tabla"><table class="texto">
+    <thead><tr><th>Palanca</th><th>Qué reduce</th><th>Riesgo</th><th>De dónde sale</th></tr></thead>
+    <tbody>
+      <tr><td><b>1. IV real de cada opción</b>, calculada en el cierre y reutilizada en las horas siguientes</td><td>Variabilidad</td><td>Bajo</td><td>5 dic (Black-Scholes para la IV) · pista 1</td></tr>
+      <tr><td><b>2. Banda de no operar.</b> Solo ajustas si la posición se aleja del objetivo más que la banda. La regla se inspira en la banda de Whalley-Wilmott y se adapta a la métrica del ejercicio. Ojo con el rebalanceo horario: sin banda duplica las comisiones, y con banda mejora la muestra casi solo por dos días de abril de 2025 (en 2024 empeora)</td><td>Comisiones, sin perder cobertura</td><td>Medio: no elijas la banda mirando M</td><td><code>04_delta_hedging</code> §4.1 · pista 2</td></tr>
+      <tr><td><b>3. Casos del motor:</b> roll, vencimiento y día 0</td><td>Errores y saltos</td><td>Bajo</td><td>Leer <code>evaluar_estrategia</code></td></tr>
+      <tr><td><b>4. Respuesta de la IV al índice.</b> Al ajustar delta, usa vega en las mismas unidades que el cambio de IV. Con vega negativa, una subida de IV al caer el índice sugiere vender más SPX.</td><td>Variabilidad</td><td>Alto si se exagera la respuesta. Comprueba qué sucede al variar k.</td><td>5 dic · griegas y pista 3</td></tr>
+      <tr><td><b>5. Robustez:</b> nada ajustado a fechas ni a abril de 2025, respaldo si la IV sale NaN, menos de 5 minutos</td><td>La nota con datos ocultos</td><td>—</td><td>Validación fuera de muestra (módulo 1)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card" id="s-extra">
+  <h2>Extra · la estrategia del WTI de la clase 1</h2>
+  <div class="cadena">
+    <div class="caja"><b>Señal de ayer</b><span>media de 5 días de la pendiente de la curva de futuros</span></div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="caja dest"><b>&lt; 0 · backwardation</b><span>largo en el futuro</span></div>
+    <div class="caja"><b>≥ 0 · contango</b><span>fuera, en liquidez</span></div>
+    <div class="flecha" aria-hidden="true">→</div>
+    <div class="caja"><b>Coste</b><span>3 pb por entrada o salida</span></div>
+  </div>
+  <p>Es el ejercicio que se propuso en clase el 4 de diciembre. Ideas: usar la magnitud del carry o del rendimiento de conveniencia y no solo el signo, los inventarios o un filtro de tendencia o de volatilidad. Mantén las mismas reglas (señal de ayer y costes) y compara Sharpe y <i>drawdown</i>, no solo la rentabilidad.</p>
+  <p class="nota">El enunciado no dice qué significa «mejor»: supondría el Sharpe y lo preguntaría.</p>
+</section>
+
+<section class="card" id="solucion">
+  <h2>Una solución paso a paso</h2>
+  <p class="lead">Si el índice baja 10 puntos, ¿cuánto pierdes y qué puedes vender para compensarlo?</p>
+  <details><summary>Ver los cálculos y la propuesta de cobertura</summary>
+  <h3>1 · El beneficio que ya llevas</h3>
+  <p>Al cierre del 2 de enero de 2024 hay dos parejas abiertas. Una put da a su comprador el derecho a vender a un precio pactado. Aquí la vendes tú. Si el mercado cae, ese derecho vale más y a ti te cuesta más recomprarlo. En cambio, la call comprada te beneficia cuando el índice sube.</p>
+  <p>En la primera put cobraste 46 y ahora vale 40. Recomprarla al precio medio supondría ganar (40 − 46) × (−25) × 100 = <b>15.000 $</b>. El signo menos recoge que vendiste.</p>
+  <div class="tabla"><table><thead><tr><th>Opción</th><th>Contratos</th><th>MTM</th><th>IV</th><th>Delta</th></tr></thead><tbody>
+  <tr><td>Put 4.550 · marzo</td><td>−25</td><td>15.000 $</td><td>14,82 %</td><td>539,40</td></tr>
+  <tr><td>Call 4.900 · marzo</td><td>+10</td><td>7.130 $</td><td>11,06 %</td><td>319,78</td></tr>
+  <tr><td>Put 4.500 · diciembre</td><td>−10</td><td>23.800 $</td><td>18,42 %</td><td>272,22</td></tr>
+  <tr><td>Call 5.000 · diciembre</td><td>+5</td><td>17.540 $</td><td>14,31 %</td><td>241,79</td></tr>
+  <tr><th>Total</th><td></td><th>63.470 $</th><td></td><th>1.373,20</th></tr></tbody></table></div>
+  <p>Para hallar la IV, busca con <code>iv()</code> la volatilidad que reproduce cada precio medio. Usa el cierre de 4.744,18, tipo del 5,213 %, dividendo del 1,2 % y días hasta el vencimiento divididos entre 365. Multiplica cada sensibilidad por contratos con signo y por 100 antes de sumar.</p>
+  <h3>2 · Por qué la cobertura ayuda y dónde falla</h3>
+  <p>La delta suma 1.373,20 $ por punto. Si el índice baja 10 puntos, la primera estimación es perder 13.732 $. Vender 1.373,20 unidades del índice compensa aproximadamente esa pérdida. Pero la delta cambia. La gamma es −0,894, así que, tras bajar esos 10 puntos, la delta aumentaría en unas 8,94 unidades si lo demás se mantuviese igual.</p>
+  <p>En el estrés baja 237,209 puntos, pasa un día y la IV de cada opción sube 5 puntos porcentuales. La primera pasa del 14,82 % al 19,82 %. Para calcular el cambio exacto según el modelo, usa <code>bs()</code> con los tres cambios simultáneos y resta el precio medio inicial de cada opción antes de aplicar contratos y multiplicador.</p>
+  <ul><li>Delta por el movimiento del índice, −325.734 $.</li><li>Media gamma por el movimiento al cuadrado, −25.148 $.</li><li>Theta por un día, +486 $.</li><li>Vega de −14.142,94 $ por punto de IV multiplicada por 5, −70.715 $.</li></ul>
+  <p>Las griegas estiman <b>−421.111 $</b>. Black-Scholes da <b>−493.910 $</b>. Los −72.799 $ restantes incluyen cambios en las sensibilidades e interacciones. Incluso cubriendo la delta inicial, quedarían unos 168.175 $ de pérdida antes de financiación y costes. El cálculo del estrés empieza en el cierre, sin volver a sumar el beneficio latente.</p>
+  <h3>3 · Qué devolvería al motor, en cuatro ideas</h3>
+  <p>Durante el día mantengo la posición: devuelvo <code>pos_actual</code>, que es no operar. Solo hago cuentas al cierre que señala el motor, cuando ya tengo los precios del día.</p>
+  <p><b>Idea 1 · La IV de cada opción.</b> El baseline usa σ = 18 % para todas, pero el primer día las IV van del 11 % al 18 %. Al cierre descarto las opciones liquidadas, saco la IV de cada opción viva con <code>iv()</code> y sumo delta, gamma y vega con su signo. Si falla la IV, reutilizo la última válida de esa opción o el 18 % si aún no tengo ninguna.</p>
+  <p><b>Idea 2 · Ajustar la delta por la respuesta de la IV.</b> Supongo que si el índice baja un 1 %, la IV sube 0,20 puntos porcentuales. La vega inicial es negativa y eso añadiría unos 2.829 $ de pérdida por cada 47,44 puntos de caída. Vender otras 59,62 unidades del índice compensaría ese efecto lineal.</p>
+  <p><b>Objetivo = −(delta − 0,20 × 100 × vega / SPX)</b>. El primer cierre da −1.432,82. La vega está expresada por punto porcentual y el multiplicador ya se ha incluido. El parámetro k = 0,20 es una hipótesis explorada en estos datos. Describe un cambio en el tiempo. El <i>skew</i> compara la IV entre strikes en un mismo instante.</p>
+  <p><b>Idea 3 · Una banda de no operar (Whalley-Wilmott).</b> Cada operación paga 2,5 pb. Si el objetivo apenas se ha movido, ajustar cuesta más de lo que reduce el riesgo. Por eso solo opero si la distancia entre objetivo y posición supera</p>
+  <div class="f">h = (3/2 · c · S · Γ² / λ)<sup>1/3</sup></div>
+  <ul class="compacta">
+    <li><b>c</b> es el coste por unidad, 2,5 pb. Si operar es más caro, la banda se ensancha.</li>
+    <li><b>Γ</b> es la gamma de la cartera. Al crecer su valor absoluto, la banda crece como |Γ|<sup>2/3</sup>. Para el mismo movimiento del índice, el cambio de delta crece en proporción a |Γ|.</li>
+    <li><b>λ</b> fija el peso relativo del riesgo. Uso λ = 1/(2·σ<sub>anual</sub>) por analogía con la derivada de la desviación típica respecto de la varianza. Es una adaptación al ejercicio, sin garantía de optimalidad.</li>
+    <li><b>σ<sub>anual</sub></b> aproxima el riesgo a partir de la raíz de la media de los resultados diarios al cuadrado, anualizada. Incluyo opciones y cobertura, sin financiación ni costes. Añado la vega actual al cuadrado con peso de 20 días para estabilizar los primeros cierres. El motor puntúa la desviación del resultado neto.</li>
+  </ul>
+  <p>Ejemplo. En el primer cierre la banda es de unas 86 unidades. Como parto de 0, vendo las 1.432,82. Al día siguiente el objetivo es −1.484,62 y la banda de 114. La diferencia, 51,80, queda dentro, así que no opero. En los dos años con la banda de Whalley-Wilmott sola opero en 126 de los 496 cierres. Con la idea siguiente son 94 y la banda mediana es de unas 74 unidades, alrededor del 5 % de la delta.</p>
+  <p><b>Idea 4 · Un suelo para la banda con la volatilidad realizada.</b> La cartera es un <i>risk reversal</i>: vendes puts y compras calls, y la gamma de unas compensa la de las otras. En un 26 % de los cierres |Γ| &lt; 0,3 y entonces la fórmula de Whalley-Wilmott da una banda casi nula: operaría por puro ruido. Por eso la banda pasa a ser la mayor de dos, <b>banda = máx(h<sub>WW</sub>, h<sub>RV</sub>)</b>, con</p>
+  <div class="f">h<sub>RV</sub> = c / (2 · λ · S · H · σ²<sub>RV</sub>)</div>
+  <ul class="compacta">
+    <li><b>Intuición.</b> Compara lo que cuesta operar hoy con lo que costaría, en varianza, dejar esa desviación sin cubrir durante H días. Si el mercado está tranquilo, esperar es barato y la banda es ancha. Si se agita, esperar sale caro y la banda se estrecha sola.</li>
+    <li><b>H = 5 días.</b> Una semana de mercado. Es el horizonte durante el que toleras la desviación.</li>
+    <li><b>σ²<sub>RV</sub></b> es la varianza diaria realizada. Se suman los cuadrados de los retornos horarios del día y se multiplica por 2, porque las barras de 10:00 a 16:00 recogen más o menos la mitad de la varianza de cierre a cierre (el resto es la noche). Después se promedia con una media exponencial de peso 0,10, unos 10 días. El primer día parte de la IV de la cartera.</li>
+    <li><b>c, λ y S</b> son los mismos de la fórmula anterior.</li>
+  </ul>
+  <p>En el primer cierre h<sub>RV</sub> vale unas 26 unidades y h<sub>WW</sub> 86, así que manda la segunda y el ejemplo de arriba no cambia. En el conjunto de la muestra el suelo manda en un 27 % de los cierres. Las operaciones bajan de 126 a 94 y las comisiones de 26.036 a 24.561 $.</p>
+  <div class="tabla"><table><thead><tr><th>Al cierre</th><th>Error anual</th><th>Desv. diaria</th><th>Comisiones (2 años)</th><th>M</th></tr></thead><tbody>
+  <tr><td>18 % fijo (baseline)</td><td>404.363 $</td><td>24.265 $</td><td>37.638 $</td><td>0</td></tr>
+  <tr><td>IV por opción</td><td>381.638 $</td><td>22.798 $</td><td>38.756 $</td><td>0,5620</td></tr>
+  <tr><td>IV y ajuste por vega (astra)</td><td>376.636 $</td><td>22.404 $</td><td>41.231 $</td><td>0,6857</td></tr>
+  <tr><td>+ banda de Whalley-Wilmott (versión anterior, v4)</td><td>367.815 $</td><td>22.335 $</td><td>26.036 $</td><td>0,9039</td></tr>
+  <tr><th>+ suelo de volatilidad realizada (final)</th><th>365.796 $</th><th>22.255 $</th><th>24.561 $</th><th>0,9538</th></tr></tbody></table></div>
+  <p>Fíjate en las dos últimas filas. La banda apenas cambia el riesgo diario (de 22.404 a 22.335 $), pero las comisiones bajan un 37 %: la mejora viene casi entera de no pagar por ajustes pequeños. El suelo hace lo mismo con más cuidado: baja otro 6 % las comisiones y un poco el riesgo diario.</p>
+  <div class="tabla"><table><thead><tr><th>M por submuestras</th><th>Versión anterior (v4)</th><th>Final</th></tr></thead><tbody>
+  <tr><td>2024</td><td>0,8243</td><td>0,8288</td></tr>
+  <tr><td>2025</td><td>1,0033</td><td>1,0285</td></tr>
+  <tr><td>Sin abril de 2025</td><td>0,7474</td><td>0,8318</td></tr></tbody></table></div>
+  <p class="nota">Cada tramo se calcula por ciclos de contratos con reinicio de la posición y con las comisiones completas, por eso difiere de las cifras de la sección de pruebas, que conservan la trayectoria continua. La mejora más clara es la de «sin abril de 2025».</p>
+  <p>Frente a no usar banda, la banda de Whalley-Wilmott (versión 4) gana en cada tramo de la trayectoria continua. En 10.000 remuestreos conjuntos de los 24 meses mejora siempre frente al ajuste diario sin banda. El 95 % central del ahorro va de 5.103 a 12.154 $ al año. Son recombinaciones de los mismos meses y no garantizan la nota en datos nuevos.</p>
+  <h3>4 · Lo que probé y descarté</h3>
+  <ul class="compacta">
+    <li><b>Rebalancear cada hora.</b> Buena parte de la mejora observada en algunos ensayos se concentra en abril de 2025. Al empeorar 2024, mantengo la operativa al cierre.</li>
+    <li><b>El posible desfase de cierre.</b> Lo estudio como escenario de estrés. No doy por conocida la hora de las primas ni opero suponiendo que anticipan el índice de mañana.</li>
+    <li><b>Estimar k sobre la marcha.</b> Las primeras pruebas no dieron una ventaja estable. Antes de cambiar la regla, comparo el efecto de variar k y de introducir un ajuste por plazo. Un contraste online de k tampoco aguantó.</li>
+    <li><b>Reajuste intradía con test coste-beneficio.</b> Ganaba en la muestra, pero no en escenarios nuevos.</li>
+    <li><b>Combinar online varios modelos de volatilidad.</b> Mismo resultado: mejora de muestra que se desvanece fuera.</li>
+    <li><b>Filtro de Kalman del objetivo.</b> Ganó en un lote de comprobación por «maldición del ganador». Al repetir con 20 escenarios nuevos empató 10 a 10 (p = 0,96) y tenía cola izquierda: de vez en cuando perdía mucho.</li>
+    <li><b>Un tope de cola.</b> Tampoco mejoró fuera de la muestra.</li>
+  </ul>
+  <p><b>Cómo comprobé que la versión final no está sobreajustada</b></p>
+  <ul class="compacta">
+    <li><b>60 escenarios nuevos.</b> Simulados, no usados para diseñarla. Frente a la v4 gana en 44 de 60 (Wilcoxon p = 0,005). En un lote de comprobación gana 25 de 30 y en otro nuevo, 15 de 20.</li>
+    <li><b>Parámetros.</b> Con H, el peso 0,10 y el valor inicial multiplicados por 0,5 o por 2, el M real queda entre 0,91 y 0,96. Con la cartera multiplicada por 3 o por 0,3, el M es el mismo. Cada ejecución tarda unos 13 s.</li>
+    <li><b>El ruido manda.</b> Perturbar la IV solo 0,1 puntos mueve el M real entre 0,88 y 0,93. Diferencias de una o dos centésimas en la muestra son azar.</li>
+    <li><b>La maldición del ganador.</b> Si pruebas muchas ideas y te quedas con la mejor, esa mejor suele serlo en parte por suerte. Por eso solo cuenta lo que gana en escenarios que no usaste para elegirla.</li>
+  </ul>
+  <p class="nota"><b>Límites.</b> Unos 5 de 60 escenarios dan M = 0 con cualquier estrategia, porque el baseline al 18 % ya es casi exacto. M = 1,1 no se alcanza de forma robusta. El parámetro más delicado es k = 0,20: con 0,10 el M real baja a 0,876 y con 0,40 a 0,857.</p>
+  <p>Para gestionar la volatilidad <b>sin sobreajustar</b>, conviene separar las decisiones sobre la IV, el tamaño de la cobertura y el momento de operar. En las <a href="#s-investigacion">pruebas de volatilidad</a> puedes comprobar por qué una mejora en el total puede fallar en otro periodo.</p>
+  <h3>5 · Extra WTI</h3>
+  <p>Conservo la señal de clase y reduzco la exposición si la volatilidad anualizada de las últimas 21 sesiones hasta ayer supera el 25 %. Al 50 % invierto la mitad. Entre 1988 y noviembre de 2026 el Sharpe pasa de 0,628 a 0,690 y la peor caída del 48,62 % al 35,09 %. A cambio, la rentabilidad anualizada baja del 12,96 % al 10,92 %.</p>
+  <p class="nota">Aclaración mía · Cálculos con los cuatro CSV de la práctica y las celdas 3, 5, 7, 9, 12 y 14 del notebook de propuesta, con el motor oficial. Extra basado en las celdas 36 y 42 de 01_futuros_petroleo.ipynb. Numeración desde 1.</p>
+  </details>
+</section>
+<section class="card" id="s-defensa">
+  <h2>Preparar la defensa</h2>
+  <p class="lead">Preguntas probables del profesor. Intenta responder en voz alta antes de abrir cada una. La estrategia es la versión 5 del notebook (M = 0,9538).</p>
+  <p class="nota"><b>Origen y verificación de las cifras.</b> Las preguntas 1–3 y 8 resumen las secciones 3 y 9–13 del documento de avances. Las preguntas 4, 5 y 7 salen de los análisis de mercados de Codex (sección 14 de avances). El 13 de diciembre se volvieron a calcular con el motor oficial los P&amp;L diarios del 2, 3, 4, 8 y 9 de abril de 2025, y coinciden. Los «puntos de M que aporta cada día» dependen del método de atribución: aquí se dan según la atribución de Codex frente al baseline. Si te preguntan, cita mejor el P&amp;L en dólares, que es directo y reproducible.</p>
+
+  <details><summary>1 · «Resúmeme tu algoritmo y cuánto aporta cada pieza»</summary>
+    <ul class="compacta">
+      <li><b>Objetivo:</b> reducir la variabilidad diaria del P&amp;L y las comisiones, no maximizar el beneficio. La cartera es un <i>risk reversal</i> desequilibrado: corta en puts y larga en calls, con Δ &gt; 0, Θ &gt; 0, Γ &lt; 0 y vega &lt; 0.</li>
+      <li><b>Cuatro ideas acumulativas</b>, operando solo al cierre de las 16:00:
+        <ol class="compacta">
+          <li><b>IV real de cada opción</b> en vez de σ = 18 % fija: M = 0,5620.</li>
+          <li><b>Delta de mínima varianza</b>, Δ_MV = Δ − 0,20 · 100 · vega / S: recoge que al caer el SPX sube la IV. M = 0,6857.</li>
+          <li><b>Banda de no-rebalanceo de Whalley-Wilmott</b>, h_WW = (3/2 · c · S · Γ² / λ)^(1/3): recorta las comisiones un 37 % (de 41.231 $ a 26.036 $) sin empeorar el riesgo diario. M = 0,9039, con 126 operaciones.</li>
+          <li><b>Suelo de la banda con volatilidad realizada horaria</b>, h_RV = c / (2 · λ · S · H · σ²_RV), con H = 5 días y α = 0,10: evita que la banda caiga a cero cuando las gammas de puts y calls se cancelan (|Γ| &lt; 0,3 el 26 % de los días). Baja a 94 operaciones y lleva la nota a <b>M = 0,9538</b> (error de 365.796 $ frente a 404.363 $ del baseline).</li>
+        </ol></li>
+      <li><b>Validación contra el sobreajuste:</b> frente a la versión sin suelo (v4), gana en <b>44 de 60 escenarios nuevos</b> (p = 0,005). Mejora en 2024, en 2025 y sin abril de 2025. Es estable al dividir sus parámetros por 2 o duplicarlos: M entre 0,91 y 0,96.</li>
+    </ul>
+  </details>
+
+  <details><summary>2 · «¿Por qué no usaste vanna y volga en la banda si daban M = 0,9572?»</summary>
+    <ul class="compacta">
+      <li><b>Qué se probó:</b> sustituir Γ en h_WW por Γ_ef = Γ + 2 · vanna · b + volga · b², con b = −k/S.</li>
+      <li><b>Por qué se descartó:</b>
+        <ul class="compacta">
+          <li>Volga apenas aportaba <b>13,83 $ al año</b>: solo cambiaba 4 decisiones en 496 cierres.</li>
+          <li><b>Se hundía en 2024:</b> M caía de 0,8185 a 0,6476. Su mejora era un espejismo de 2025.</li>
+          <li>Era muy frágil a k: perdía entre 2.100 y 4.000 $ frente a v4 con k = 0,10 o 0,40.</li>
+          <li>Fallaba en escenarios nuevos (31 de 60; 6 de 15 en el lote H) y perdía en las 3 ventanas históricas de 2017–2022.</li>
+        </ul></li>
+      <li><b>En cambio,</b> el suelo de volatilidad realizada (v5) resuelve un fallo estructural real (Γ ≈ 0), mejora en todos los periodos y gana en las 3 ventanas históricas.</li>
+    </ul>
+  </details>
+
+  <details><summary>3 · «¿Qué otras ideas probaste y descartaste?»</summary>
+    <ul class="compacta">
+      <li><b>Rebalanceo intradía u horario:</b> sin banda duplica las comisiones. Con banda o con un test coste-beneficio, solo mejoraba por dos días de abril de 2025 y empeoraba 2024 y la muestra sin abril.</li>
+      <li><b>Operar hasta el borde de la banda en vez de hasta el objetivo:</b> ahorra comisiones pero sube mucho la variabilidad diaria (M baja a 0,7657).</li>
+      <li><b>Mezclar IV con volatilidad realizada en las griegas:</b> desalinea las griegas del precio real (M = 0,7290). La volatilidad realizada sirve para decidir <i>cuándo</i> operar (la banda), no para calcular las griegas.</li>
+      <li><b>Rellenar precios que faltan con la opción compañera:</b> al ocultar 1.514 primas reales conocidas, el error medio empeoraba de 3,79 a 4,83 puntos, y fallaba en escenarios nuevos (28 de 60).</li>
+      <li><b>Rellenar los huecos con la mediana de la IV de los últimos días:</b> predice peor que la última IV (solo acierta más en el 30–34 % de los casos) y pierde 17–18 de 30 escenarios.</li>
+      <li><b>Quitar la banda en las 2–3 semanas previas a un vencimiento:</b> sube las comisiones entre un 20 y un 40 %. Pierde frente a v5 en los datos reales (M de 0,84 a 0,91) y en los escenarios (p de 0,001 a 0,08 en contra).</li>
+      <li><b>IV filtrada + k(T) por plazo (tipo Heston) y filtro de Kalman del objetivo:</b> fallaban en las ventanas históricas (0 de 3) o en escenarios nuevos. El Kalman empató 10 de 20 (p = 0,96): un ejemplo de «maldición del ganador», con riesgo de cola izquierda.</li>
+    </ul>
+  </details>
+
+  <details><summary>4 · «¿Cómo tratas los fines de semana y el hueco del lunes a las 10:00?»</summary>
+    <ul class="compacta">
+      <li><b>El paso del fin de semana:</b> el motor ya aplica 3 días naturales a la caja (r), a los dividendos (q) y al plazo (T). Se probó a escalar la banda los viernes y se descartó:
+        <ul class="compacta">
+          <li>la varianza de un fin de semana no es el triple de la de un día de mercado;</li>
+          <li>H = 5 ya promedia una semana;</li>
+          <li>estrechar la banda los viernes añadía comisiones sin beneficio fuera de la muestra.</li>
+        </ul></li>
+      <li><b>Por qué no cubrir a las 10:00 del lunes tras un hueco:</b>
+        <ul class="compacta">
+          <li>El hueco del viernes al lunes <b>ya es un coste hundido</b> antes de poder operar.</li>
+          <li>A las 10:00 no hay precios reales de opciones (solo los del viernes), y el P&amp;L se evalúa a las 16:00.</li>
+          <li>Operar a las 10:00 solo gana si la tendencia continúa toda la sesión. Si el mercado rebota durante el día se paga la comisión dos veces (<b>efecto sierra</b>), y por eso las reglas intradía empeoraban 2024.</li>
+        </ul></li>
+      <li>Si el salto del fin de semana es real, al cierre del lunes las IV y las griegas actualizadas disparan el rebalanceo automáticamente.</li>
+    </ul>
+    <p class="nota">Análisis de mercados de Codex.</p>
+  </details>
+
+  <details><summary>5 · «¿Se pueden predecir las sesiones de alta volatilidad mirando las griegas del día anterior?»</summary>
+    <ul class="compacta">
+      <li><b>No para choques nuevos:</b> se separaron los 27 choques «frescos» (tras 3 días tranquilos). Ni las griegas ni la IV del día anterior muestran diferencias significativas frente a los días normales (p entre 0,27 y 0,95).</li>
+      <li><b>El espejismo de la agrupación de la volatilidad:</b> la correlación aparente de Γ o vega con la volatilidad del día siguiente aparece porque ya estás dentro de una tormenta. En una regresión de log(RV_t), log(RV_{t−1}) ya explica el 20 %. Añadir Γ_{t−1} (p = 0,86) o Θ_{t−1} (p = 0,31) no aporta nada.</li>
+      <li><b>Lo que sí funciona:</b> aprovechar esa <b>persistencia</b> de la volatilidad en el suelo de la banda, h_RV ∝ 1/σ²_RV, que se estrecha sola en cuanto el mercado se agita.</li>
+    </ul>
+    <p class="nota">Análisis de mercados de Codex.</p>
+  </details>
+
+  <details><summary>6 · «¿Qué días te empeoran más la M y por qué no los frenaste?»</summary>
+    <p><b>P&amp;L diario de v5 frente al baseline</b> (verificado con el motor oficial):</p>
+    <div class="tabla" role="region" aria-label="P&amp;L diario de abril de 2025, v5 frente a baseline" tabindex="0"><table><thead><tr><th style="text-align:left">Día</th><th>SPX</th><th>v5</th><th>Baseline</th></tr></thead><tbody>
+      <tr><td style="text-align:left">2 abr 2025</td><td>+0,6 %</td><td>−217.181 $</td><td>−212.376 $</td></tr>
+      <tr><td style="text-align:left">3 abr 2025</td><td>−4,75 %</td><td>+122.703 $</td><td>+94.523 $</td></tr>
+      <tr><td style="text-align:left">4 abr 2025</td><td>−5,96 %</td><td>−134.270 $</td><td>−152.615 $</td></tr>
+      <tr><td style="text-align:left">9 abr 2025</td><td>+9,6 %</td><td>−29.672 $</td><td>−170.255 $</td></tr>
+    </tbody></table></div>
+    <ul class="compacta">
+      <li><b>Los que más restan:</b> el 2 y el 3 de abril. Según la atribución de Codex frente al baseline, restan unos 0,21 y 0,14 puntos de M (0,35 entre los dos).</li>
+      <li><b>La otra cara:</b> el 9 de abril (+9,6 % en el SPX), v5 pierde 30.000 $ y el baseline 170.000 $. Ese día suma unos 0,45 puntos de M frente al baseline.</li>
+      <li><b>Por qué penaliza ganar demasiado (3 de abril):</b> M mide estabilidad, no rentabilidad, y un pico positivo grande infla la desviación típica. Ese pico vino del rebote tras el desfase del 2 de abril (el baseline ya ganó 94.500 $), más un corto algo mayor por la corrección k = 0,20.</li>
+      <li><b>Por qué no se recortan esos picos:</b>
+        <ul class="compacta">
+          <li>bajar k a 0,10 desprotege las caídas normales y deja M en 0,876;</li>
+          <li>operar durante el día sin precios de opciones expone a la gamma negativa;</li>
+          <li>apostar al rebote tras un desfase sería sobreajuste.</li>
+        </ul></li>
+    </ul>
+    <p class="nota">Los puntos de M por día dependen del método de atribución (la de Codex). Cita mejor el P&amp;L en dólares.</p>
+  </details>
+
+  <details><summary>7 · «Tras una caída fuerte, ¿conviene cubrir ese día o esperar el rebote? ¿Y sobrecubrir antes si hay señales de estrés?»</summary>
+    <ul class="compacta">
+      <li><b>Cubrir el mismo día o esperar el rebote:</b>
+        <ul class="compacta">
+          <li>Tras caídas de −2 % o más, el rebote del día siguiente es casi cara o cruz: ocurre el 58,3 % de las veces, con un retorno medio de −0,01 %.</li>
+          <li>Esperar el rebote es especulación direccional, y el riesgo es asimétrico: haber rebalanceado el <b>3 de abril</b> ahorró <b>120.756 $</b> en la caída del 4 de abril.</li>
+          <li>En las caídas intermedias, la banda ya actúa de filtro: no operar el <b>8 de abril</b> ahorró <b>54.607 $</b> en el rebote del 9 de abril.</li>
+        </ul></li>
+      <li><b>Sobrecubrir antes ante señales de estrés</b> (volatilidad realizada por encima de la implícita, o curva de IV invertida):
+        <ul class="compacta">
+          <li>Esas señales sí se encendieron desde el 28 de marzo, y en una mesa real serían útiles para comprar opciones de protección. Pero <b>avisan de volatilidad, no de dirección</b>.</li>
+          <li>Simular una sobrecobertura del +10 % con esas señales <b>hunde M de 0,9538 a unos 0,34–0,40</b>: empeora el 2 de abril (el SPX subió un 0,6 %), infla aún más el pico positivo del 3 de abril (unos +174.000 $) y multiplica por cinco la pérdida en el rebote del 9 de abril (−154.000 $ frente a −30.000 $).</li>
+        </ul></li>
+    </ul>
+    <p class="nota">Análisis de mercados de Codex.</p>
+  </details>
+
+  <details><summary>8 · «¿Qué límites tiene tu solución?» (para cerrar la defensa)</summary>
+    <ul class="compacta">
+      <li>En unos <b>5 de cada 60 escenarios</b>, cualquier algoritmo saca M = 0: ocurre cuando el 18 % fijo del baseline coincide con la volatilidad real del periodo.</li>
+      <li>El parámetro más delicado es <b>k = 0,20</b>: con 0,10, M baja a 0,876, y con 0,40, a 0,857.</li>
+      <li>Diferencias de M menores de <b>~0,04</b> en un único conjunto de datos son ruido: perturbar la IV solo 0,1 puntos mueve M entre 0,88 y 0,93.</li>
+      <li>El grueso del error que queda se concentra en pocos días extremos (10 días explican el 55 % de la varianza). Ahí pesan la gamma y la vega en los saltos y, probablemente, el desfase entre el cierre de las opciones y el del SPX. Nada de eso se puede eliminar cubriendo solo con SPX al cierre, y por eso ninguna vía probada llega de forma robusta a M = 1,1.</li>
+    </ul>
+  </details>
+  <p class="nota">Chuleta incorporada el 13 de diciembre de 2026 y revisada por Claude Opus 5.5: P&amp;L de abril verificados con el motor oficial, atribución de M por día indicada como dependiente del método.</p>
+</section>
+
+<section class="card" id="s-plan">
+  <h2>Plan para hacerla aprendiendo</h2>
+  <div class="prog" role="progressbar" aria-label="Avance del plan" aria-valuemin="0" aria-valuemax="100" id="progBar"><i id="progFill"></i></div>
+  <p class="nota" id="progTxt"></p>
+  <ul class="plan" id="plan"></ul>
+  <p class="nota">Las casillas se guardan en este navegador.</p>
+</section>
+
+<footer>Guía de estudio actualizada el 13 de diciembre de 2026 con el enunciado, los CSV de la práctica, los notebooks de las clases 3 y 4 y los apuntes de los días 4 y 5. El motor y la puntuación oficiales se conservan. Los ensayos y sus interpretaciones son propios. La guía funciona sin conexión.</footer>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+<script id="datos" type="application/json">{"fechas":["2024-01-02","2024-01-03","2024-01-04","2024-01-05","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12","2024-01-16","2024-01-17","2024-01-18","2024-01-19","2024-01-22","2024-01-23","2024-01-24","2024-01-25","2024-01-26","2024-01-29","2024-01-30","2024-01-31","2024-02-01","2024-02-02","2024-02-05","2024-02-06","2024-02-07","2024-02-08","2024-02-09","2024-02-12","2024-02-13","2024-02-14","2024-02-15","2024-02-16","2024-02-19","2024-02-20","2024-02-21","2024-02-22","2024-02-23","2024-02-26","2024-02-27","2024-02-28","2024-02-29","2024-03-01","2024-03-04","2024-03-05","2024-03-06","2024-03-07","2024-03-08","2024-03-11","2024-03-12","2024-03-13","2024-03-14","2024-03-15","2024-03-18","2024-03-19","2024-03-20","2024-03-21","2024-03-22","2024-03-25","2024-03-26","2024-03-27","2024-03-28","2024-04-01","2024-04-02","2024-04-03","2024-04-04","2024-04-05","2024-04-08","2024-04-09","2024-04-10","2024-04-11","2024-04-12","2024-04-15","2024-04-16","2024-04-17","2024-04-18","2024-04-19","2024-04-22","2024-04-23","2024-04-24","2024-04-25","2024-04-26","2024-04-29","2024-04-30","2024-05-01","2024-05-02","2024-05-03","2024-05-06","2024-05-07","2024-05-08","2024-05-09","2024-05-10","2024-05-13","2024-05-14","2024-05-15","2024-05-16","2024-05-17","2024-05-20","2024-05-21","2024-05-22","2024-05-23","2024-05-24","2024-05-28","2024-05-29","2024-05-30","2024-05-31","2024-06-03","2024-06-04","2024-06-05","2024-06-06","2024-06-07","2024-06-10","2024-06-11","2024-06-12","2024-06-13","2024-06-14","2024-06-17","2024-06-18","2024-06-20","2024-06-21","2024-06-24","2024-06-25","2024-06-26","2024-06-27","2024-06-28","2024-07-01","2024-07-02","2024-07-05","2024-07-08","2024-07-09","2024-07-10","2024-07-11","2024-07-12","2024-07-15","2024-07-16","2024-07-17","2024-07-18","2024-07-19","2024-07-22","2024-07-23","2024-07-24","2024-07-25","2024-07-26","2024-07-29","2024-07-30","2024-07-31","2024-08-01","2024-08-02","2024-08-05","2024-08-06","2024-08-07","2024-08-08","2024-08-09","2024-08-12","2024-08-13","2024-08-14","2024-08-15","2024-08-16","2024-08-19","2024-08-20","2024-08-21","2024-08-22","2024-08-23","2024-08-26","2024-08-27","2024-08-28","2024-08-29","2024-08-30","2024-09-02","2024-09-03","2024-09-04","2024-09-05","2024-09-06","2024-09-09","2024-09-10","2024-09-11","2024-09-12","2024-09-13","2024-09-16","2024-09-17","2024-09-18","2024-09-19","2024-09-20","2024-09-23","2024-09-24","2024-09-25","2024-09-26","2024-09-27","2024-09-30","2024-10-01","2024-10-02","2024-10-03","2024-10-04","2024-10-07","2024-10-08","2024-10-09","2024-10-10","2024-10-11","2024-10-14","2024-10-15","2024-10-16","2024-10-17","2024-10-18","2024-10-21","2024-10-22","2024-10-23","2024-10-24","2024-10-25","2024-10-28","2024-10-29","2024-10-30","2024-10-31","2024-11-01","2024-11-04","2024-11-05","2024-11-06","2024-11-07","2024-11-08","2024-11-11","2024-11-12","2024-11-13","2024-11-14","2024-11-15","2024-11-18","2024-11-19","2024-11-20","2024-11-21","2024-11-22","2024-11-25","2024-11-26","2024-11-27","2024-11-28","2024-12-03","2024-12-04","2024-12-05","2024-12-06","2024-12-09","2024-12-10","2024-12-11","2024-12-12","2024-12-13","2024-12-16","2024-12-17","2024-12-18","2024-12-19","2024-12-20","2024-12-23","2024-12-26","2024-12-27","2024-12-30","2024-12-31","2025-01-02","2025-01-03","2025-01-06","2025-01-07","2025-01-08","2025-01-10","2025-01-13","2025-01-14","2025-01-15","2025-01-16","2025-01-17","2025-01-20","2025-01-21","2025-01-22","2025-01-23","2025-01-24","2025-01-27","2025-01-28","2025-01-29","2025-01-30","2025-01-31","2025-02-03","2025-02-04","2025-02-05","2025-02-06","2025-02-07","2025-02-10","2025-02-11","2025-02-12","2025-02-13","2025-02-14","2025-02-18","2025-02-19","2025-02-20","2025-02-21","2025-02-24","2025-02-25","2025-02-26","2025-02-27","2025-02-28","2025-03-03","2025-03-04","2025-03-05","2025-03-06","2025-03-07","2025-03-10","2025-03-11","2025-03-12","2025-03-13","2025-03-14","2025-03-17","2025-03-18","2025-03-19","2025-03-20","2025-03-21","2025-03-24","2025-03-25","2025-03-26","2025-03-27","2025-03-28","2025-03-31","2025-04-01","2025-04-02","2025-04-03","2025-04-04","2025-04-07","2025-04-08","2025-04-09","2025-04-10","2025-04-11","2025-04-14","2025-04-15","2025-04-16","2025-04-17","2025-04-21","2025-04-22","2025-04-23","2025-04-24","2025-04-25","2025-04-28","2025-04-29","2025-04-30","2025-05-01","2025-05-02","2025-05-05","2025-05-06","2025-05-07","2025-05-08","2025-05-09","2025-05-12","2025-05-13","2025-05-14","2025-05-15","2025-05-16","2025-05-19","2025-05-20","2025-05-21","2025-05-22","2025-05-23","2025-05-26","2025-05-27","2025-05-28","2025-05-29","2025-05-30","2025-06-02","2025-06-03","2025-06-04","2025-06-05","2025-06-06","2025-06-09","2025-06-10","2025-06-11","2025-06-12","2025-06-13","2025-06-16","2025-06-17","2025-06-18","2025-06-19","2025-06-20","2025-06-23","2025-06-24","2025-06-25","2025-06-26","2025-06-27","2025-06-30","2025-07-01","2025-07-02","2025-07-04","2025-07-07","2025-07-08","2025-07-09","2025-07-10","2025-07-11","2025-07-14","2025-07-15","2025-07-16","2025-07-17","2025-07-18","2025-07-21","2025-07-22","2025-07-23","2025-07-24","2025-07-25","2025-07-28","2025-07-29","2025-07-30","2025-07-31","2025-08-01","2025-08-04","2025-08-05","2025-08-06","2025-08-07","2025-08-08","2025-08-11","2025-08-12","2025-08-13","2025-08-14","2025-08-15","2025-08-18","2025-08-19","2025-08-20","2025-08-21","2025-08-22","2025-08-25","2025-08-26","2025-08-27","2025-08-28","2025-08-29","2025-09-02","2025-09-03","2025-09-04","2025-09-05","2025-09-08","2025-09-09","2025-09-10","2025-09-11","2025-09-12","2025-09-15","2025-09-16","2025-09-17","2025-09-18","2025-09-19","2025-09-22","2025-09-23","2025-09-24","2025-09-25","2025-09-26","2025-09-29","2025-09-30","2025-10-01","2025-10-02","2025-10-03","2025-10-06","2025-10-07","2025-10-08","2025-10-09","2025-10-10","2025-10-13","2025-10-14","2025-10-15","2025-10-16","2025-10-17","2025-10-20","2025-10-21","2025-10-22","2025-10-23","2025-10-24","2025-10-27","2025-10-28","2025-10-29","2025-10-30","2025-10-31","2025-11-03","2025-11-04","2025-11-05","2025-11-06","2025-11-07","2025-11-10","2025-11-11","2025-11-12","2025-11-13","2025-11-14","2025-11-17","2025-11-18","2025-11-19","2025-11-20","2025-11-21","2025-11-24","2025-11-25","2025-11-26","2025-11-27","2025-12-01","2025-12-02","2025-12-03","2025-12-04","2025-12-05","2025-12-08","2025-12-09","2025-12-10","2025-12-11","2025-12-12","2025-12-15","2025-12-16","2025-12-17","2025-12-18"],"spx":[4744.18,4704.87,4689.3,4696.81,4761.56,4756.14,4783.34,4778.92,4782.48,4766.17,4738.46,4776.53,4839.57,4850.68,4865.3,4869.08,4895.74,4888.82,4926.21,4923.9,4842.22,4905.03,4952.07,4935.98,4953.98,4993.66,4996.71,5024.31,5023.2,4953.47,5001.45,5031.34,5003.07,5009.43,4974.79,4980.4,5083.55,5086.36,5068.64,5078.61,5069.23,5091.7,5135.16,5128.57,5080.79,5106.45,5154.53,5128.41,5120.06,5174.65,5166.72,5153.05,5120.47,5147.7,5178.42,5222.39,5242.04,5233.08,5220.28,5211.19,5250.88,5246.83,5238.83,5207.76,5216.07,5153.18,5200.56,5206.06,5213.3,5154.83,5196.27,5126.38,5057.5,5047.22,5016.33,5011.69,4963.82,5007.14,5068.96,5070.58,5058.57,5098.57,5118.05,5037.66,5018.07,5069.53,5129.42,5179.39,5185.46,5186.18,5214.33,5219.01,5221.6,5244.56,5304.44,5295.57,5301.31,5311.39,5320.05,5311.03,5266.98,5304.83,5310.89,5268.62,5232.64,5283.31,5284.77,5289.04,5352.13,5350.25,5345.21,5360.15,5372.64,5418.43,5431.34,5431.07,5473.6,5486.97,5471.16,5466.56,5445.97,5467.69,5472.7,5484.0,5464.33,5474.47,5506.41,5562.81,5570.94,5578.7,5630.75,5580.93,5618.98,5633.9,5663.97,5582.97,5546.72,5510.41,5565.14,5558.2,5430.46,5398.29,5458.45,5465.24,5423.92,5529.61,5444.09,5343.08,5199.66,5233.61,5199.43,5333.03,5343.72,5348.28,5430.82,5452.99,5543.41,5554.61,5604.05,5599.11,5618.72,5572.1,5630.57,5616.95,5626.21,5587.17,5596.96,5641.47,5651.75,5531.18,5516.24,5504.96,5405.88,5472.4,5492.36,5548.95,5594.1,5624.83,5631.21,5635.35,5617.52,5712.24,5703.07,5719.93,5733.37,5722.12,5746.21,5733.11,5754.53,5712.86,5709.05,5698.49,5749.28,5699.35,5748.73,5788.94,5782.04,5814.82,5862.38,5817.77,5839.6,5844.05,5863.33,5854.33,5849.23,5795.11,5812.92,5808.81,5824.98,5838.58,5809.92,5709.71,5731.31,5714.16,5784.4,5929.47,5973.29,5999.32,6000.17,5986.88,5988.3,5947.76,5877.06,5895.23,5919.16,5919.68,5948.96,5969.81,5985.64,6021.18,5999.32,6013.18,6048.72,6083.87,6074.0,6088.49,6053.25,6037.18,6080.6,6051.36,6048.15,6075.3,6044.84,5866.82,5869.9,5946.15,5975.6,6037.6,5975.82,5903.47,5885.33,5872.26,5940.83,5979.78,5910.64,5921.08,5828.21,5835.69,5847.33,5948.68,5936.6,5995.38,6020.18,6052.86,6084.43,6114.99,6098.08,6012.96,6062.37,6030.91,6074.0,6039.88,5994.88,6037.19,6060.04,6075.13,6030.42,6063.41,6069.37,6052.25,6111.76,6110.32,6128.01,6139.07,6116.71,6016.58,5986.08,5959.15,5961.64,5862.92,5951.08,5856.08,5786.69,5842.57,5741.37,5765.25,5612.66,5576.9,5595.08,5527.24,5628.77,5674.83,5622.2,5679.34,5663.83,5664.63,5764.05,5778.43,5710.0,5696.32,5576.83,5600.18,5631.04,5665.04,5395.97,5074.34,5069.3,4983.28,5461.64,5262.58,5360.56,5412.62,5395.29,5272.67,5283.08,5156.19,5296.13,5368.1,5482.96,5523.07,5523.34,5561.69,5563.76,5610.45,5684.57,5650.66,5603.94,5639.29,5671.91,5659.17,5848.47,5880.69,5887.46,5918.7,5954.13,5957.37,5937.12,5842.07,5844.3,5801.63,5875.13,5919.46,5880.84,5908.36,5914.08,5938.68,5969.26,5968.35,5944.58,5998.23,6002.69,6035.21,6019.65,6043.63,5979.75,6035.57,5985.48,5985.95,5924.03,5975.68,6020.26,6090.37,6092.29,6138.52,6166.88,6201.22,6195.26,6224.94,6235.13,6224.73,6225.32,6262.01,6278.76,6256.36,6266.97,6241.7,6260.8,6298.8,6295.87,6309.19,6307.79,6356.16,6363.4,6388.65,6391.24,6372.68,6365.16,6342.32,6236.61,6328.23,6297.28,6343.26,6346.86,6392.03,6375.71,6443.42,6467.36,6463.74,6447.56,6447.58,6414.82,6395.06,6370.23,6465.47,6440.41,6464.63,6479.39,6499.68,6461.31,6414.41,6449.97,6499.7,6480.15,6498.38,6510.66,6532.06,6584.12,6582.38,6614.26,6607.97,6603.8,6632.19,6662.52,6691.36,6658.54,6638.74,6607.35,6643.74,6662.75,6681.35,6707.75,6719.15,6717.24,6739.63,6718.7,6753.6,6735.2,6552.94,6651.65,6649.73,6678.85,6629.74,6665.05,6733.33,6736.24,6701.74,6738.24,6791.54,6873.95,6890.24,6900.94,6827.53,6840.63,6852.94,6777.25,6794.14,6724.34,6731.9,6833.34,6850.25,6855.74,6745.04,6733.15,6676.55,6612.64,6642.65,6541.14,6608.84,6703.33,6765.34,6814.45,6813.54,6817.1,6828.25,6852.24,6856.65,6870.05,6846.94,6839.74,6886.95,6902.33,6831.54,6819.64,6795.74,6728.94,6771.64],"pnl_sin":[0,-52500,-68950,-57050,26375,21975,58750,49250,45650,29175,-8375,45450,120300,135175,162675,162150,181575,176475,222325,204000,125825,232175,251150,237875,252800,308575,308425,345200,334075,253800,311750,356900,310300,323147,277850,317300,417900,420625,393800,415000,386625,427300,483650,478197,413700,446075,507925,473471,464075,540599,535825,507075,457945,505232,542895,621532,637044,612606,602193,591666,641793,634030,621479,575743,587079,481366,561778,571474,581853,500415,556778,441940,343828,345065,302053,288740,225553,317441,408928,364816,435779,438891,462054,346717,348605,426792,488905,542693,549981,548593,583406,583994,585132,615144,683132,668770,682282,685996,700858,683121,627384,669122,671652,609686,589649,645512,648500,654188,728426,722463,709751,730365,749128,824765,820203,818991,886530,903615,881893,869091,842122,871531,871001,891678,870430,876012,913839,979946,999402,1002680,1068932,1014159,1049736,1077042,1113894,1017371,957447,896549,975230,970732,807784,757685,840687,854191,784117,932718,799944,593144,316894,411370,328645,611446,661371,669422,797348,842889,942923,958099,1009725,998725,1022574,971449,1034449,1012422,1028096,971145,998719,1040743,1046071,909089,903538,893612,779710,886704,898451,949824,980121,1006768,1012630,1017001,998620,1087139,1068526,1095030,1121389,1105984,1137832,1102441,1134669,1051486,1075837,1030221,1113306,1038636,1116546,1176881,1171316,1205301,1298456,1219916,1256100,1266410,1298570,1288850,1273260,1207245,1222229,1200314,1240292,1261802,1216061,1060769,1095977,1092027,1197510,1397044,1454122,1478110,1485910,1463244,1472497,1412829,1313722,1341316,1364495,1367233,1402241,1432275,1461354,1501307,1463720,1483630,1535440,1576667,1561772,1578301,1530399,1514535,1565811,1522471,1512041,1550466,1514569,1261147,1258472,1355181,1437932,1527759,1439647,1334478,1313885,1286219,1392285,1453233,1340849,1341316,1196625,1243626,1263919,1414910,1395661,1477468,1515154,1566634,1608009,1648656,1625636,1504634,1566275,1544024,1580683,1537130,1523449,1529684,1571399,1580474,1524544,1577399,1583008,1571385,1640714,1641381,1653040,1665771,1636421,1502194,1478045,1451061,1472153,1335496,1431838,1321477,1261957,1300049,1164567,1210334,948010,854523,944465,810637,1069312,1200486,1072654,1243046,1247134,1257526,1415569,1442467,1323731,1300564,1054712,1128408,1174206,1019331,666204,-157649,-109758,-402160,816090,308239,520138,671410,672058,403474,478764,152868,473706,679655,913105,985504,982186,1042926,1092125,1085373,1243111,1203348,1105098,1170982,1236645,1253923,1542232,1587386,1590270,1630766,1650492,1695197,1663242,1521875,1540301,1469975,1573252,1642706,1626157,1620171,1613322,1657889,1697439,1692242,1642219,1734420,1736876,1777307,1757231,1774884,1686186,1759797,1690519,1684445,1599094,1669302,1755610,1878411,1886212,1961131,1995241,2035171,2034958,2087158,2112311,2066509,2088111,2143035,2166923,2124061,2145697,2102480,2132720,2196885,2188572,2211059,2210855,2296127,2303635,2331518,2328575,2298381,2320830,2254055,2088824,2251176,2190459,2255268,2261780,2336259,2303036,2401143,2423466,2427771,2399438,2400444,2355364,2329403,2298777,2428417,2390066,2421284,2437402,2472503,2414202,2376646,2411987,2476842,2434299,2457494,2474309,2503164,2577023,2579224,2623538,2612598,2613873,2657687,2693835,2734748,2683915,2662674,2615738,2673378,2688475,2710622,2756026,2766603,2764948,2806111,2766929,2825171,2798786,2422765,2669006,2654599,2695858,2595315,2693724,2810764,2808379,2754008,2817117,2886517,3013514,3031094,3027756,2989382,2970229,2990574,2882503,2916426,2818768,2823226,2955192,2978111,2980208,2828012,2826909,2733302,2629145,2719206,2527023,2656167,2794773,2871979,2933706,2934006,2933591,2951069,2975955,2977352,2991008,2970452,2955844,3004192,3036729,2942472,2918616,2890173,2846896,2868248],"pnl_bas":[0,9185,18445,19019,983,5527,2044,-183,-8271,2178,5906,3589,-11740,-10060,-1661,-6563,-21962,-17297,-18477,-33179,-6139,19026,-21186,-12176,-19069,-12075,-15408,-12529,-20319,-12608,-12093,-3211,-13768,-6847,-9006,24360,2087,1819,181,9085,-6290,5620,4395,10200,13369,11332,6452,10338,15145,12893,20482,12502,11685,18486,9452,22087,9172,-1337,9386,13002,5289,4137,6147,5884,5858,-8118,2355,6305,7013,9796,6037,-8025,-1480,16530,22578,17552,32047,53632,46976,1212,90939,34399,31486,30548,62888,62435,37933,24857,24814,23152,22023,17276,17053,19063,13773,10933,18046,11324,16370,10074,7440,5537,3294,-9142,11682,12789,15810,17360,22834,19690,13518,18318,22519,41795,20768,20603,32042,30651,33299,27783,34967,31452,24048,28291,37544,30032,20459,5390,15396,8395,1980,16768,-276,8512,5036,18599,9239,-440,3050,8698,20302,17992,11574,17548,6033,2908,-14982,-79202,-132185,-98840,-121095,-81506,-47209,-43793,-37405,-20920,-38034,-35942,-42198,-46897,-45254,-42154,-45293,-50315,-44382,-57979,-40430,-45265,-49625,-57936,-48677,-47576,-69778,-29502,-33859,-26253,-31321,-30574,-29467,-28503,-30396,-18616,-24528,-22396,-16159,-13666,-18267,-33104,-31651,-51550,-20722,-49540,-43836,-41922,-38590,-37325,-32222,-45411,-18815,-34026,-28289,-23665,-17980,-13445,-21411,-12132,-21507,-37151,-17865,-14344,-20760,-39436,-34250,-12626,-4097,2209,2620,-6916,1296,-3566,4345,-2478,-11059,-4783,-10743,-8178,-8880,-4354,6305,1945,-7034,-4236,4426,-555,-1445,-4180,-1775,4933,-2614,-3917,-9329,-7809,1904,11727,5994,14996,50928,42158,50951,63960,74345,70097,60220,59895,56736,40719,47969,84089,85108,64972,65254,54934,56764,60426,56534,54127,55382,55776,46333,68869,44689,49044,100124,46751,57408,46447,51138,60481,58683,70002,61718,64689,55556,54938,53744,43139,58155,64487,82932,66056,44435,47932,77598,34088,27363,35077,1962,-9630,36151,66839,44258,72771,51582,75761,112230,120625,111648,116274,105711,105516,56823,90709,83033,-129344,-34820,-187435,-122493,-177672,-347927,-465962,-484930,-443571,-406682,-419246,-367554,-394255,-440854,-400610,-412982,-415770,-417620,-425166,-378918,-464925,-426866,-414118,-440385,-430637,-414598,-377985,-370430,-366740,-372156,-371189,-396121,-354375,-360466,-382819,-366774,-384591,-369839,-352919,-322587,-360695,-373989,-357567,-354285,-357995,-378543,-350422,-352478,-353671,-352519,-366413,-367314,-365367,-362786,-369114,-364983,-367011,-351468,-338359,-332963,-327104,-334183,-342619,-333917,-323402,-311662,-341681,-320462,-315781,-314339,-326393,-317935,-326743,-321855,-308193,-312214,-306193,-304168,-281839,-283390,-287994,-293158,-298973,-266463,-303540,-333301,-286575,-307878,-300409,-298077,-279985,-291506,-277940,-285884,-276560,-283740,-281691,-284611,-285371,-284719,-272101,-277097,-276487,-279143,-270214,-277463,-252654,-262518,-262621,-278432,-278688,-278343,-278685,-277004,-271968,-271484,-273134,-265579,-261559,-268286,-271019,-271142,-261262,-258792,-258228,-271340,-277267,-271516,-277626,-276034,-266983,-275104,-267928,-267206,-377270,-285877,-297010,-298797,-326894,-281012,-263227,-269391,-274707,-263333,-268387,-253878,-257879,-275226,-215555,-251946,-247078,-255414,-243587,-249210,-254549,-256132,-254545,-259153,-271122,-256765,-277461,-299786,-249126,-310928,-275771,-258856,-254915,-249728,-248180,-251892,-246435,-247509,-250782,-251596,-246331,-253305,-253246,-237496,-251858,-263817,-270427,-259238,-263297],"dpnl_sin":[0,-52500,-16450,11900,83425,-4400,36775,-9500,-3600,-16475,-37550,53825,74850,14875,27500,-525,19425,-5100,45850,-18325,-78175,106350,18975,-13275,14925,55775,-150,36775,-11125,-80275,57950,45150,-46600,12847,-45297,39450,100600,2725,-26825,21200,-28375,40675,56350,-5453,-64497,32375,61850,-34454,-9396,76524,-4774,-28750,-49130,47287,37662,78637,15512,-24438,-10413,-10528,50127,-7763,-12551,-45736,11336,-105713,80412,9695,10379,-81437,56363,-114838,-98112,1237,-43012,-13312,-63187,91888,91488,-44112,70963,3113,23163,-115337,1888,78188,62113,53788,7288,-1387,34813,588,1138,30013,67988,-14362,13513,3713,14863,-17737,-55737,41738,2530,-61966,-20037,55863,2988,5688,74238,-5962,-12712,20613,18763,75638,-4562,-1212,67539,17085,-21722,-12802,-26969,29409,-530,20677,-21248,5581,37827,66107,19457,3277,66252,-54773,35577,27306,36852,-96523,-59923,-60898,78681,-4498,-162948,-50098,83001,13504,-70074,148601,-132774,-206800,-276250,94475,-82725,282801,49925,8051,127925,45541,100035,15176,51626,-11000,23850,-51125,62999,-22027,15674,-56951,27574,42024,5328,-136982,-5551,-9926,-113902,106994,11747,51373,30297,26646,5863,4371,-18381,88519,-18612,26503,26359,-15405,31848,-35391,32228,-83183,24351,-45616,83085,-74670,77910,60335,-5565,33985,93155,-78540,36185,10310,32160,-9720,-15590,-66015,14984,-21915,39978,21509,-45741,-155292,35208,-3950,105483,199534,57078,23988,7800,-22667,9253,-59667,-99107,27594,23178,2738,35008,30033,29080,39953,-37587,19910,51810,41227,-14895,16528,-47901,-15864,51275,-43340,-10430,38425,-35897,-253422,-2675,96710,82750,89827,-88112,-105169,-20593,-27667,106066,60948,-112383,467,-144691,47002,20292,150992,-19249,81807,37686,51480,41375,40647,-23020,-121001,61641,-22251,36659,-43553,-13681,6235,41716,9074,-55929,52854,5609,-11622,69329,667,11659,12730,-29350,-134227,-24149,-26983,21092,-136658,96342,-110360,-59521,38093,-135483,45767,-262324,-93488,89943,-133828,258675,131174,-127832,170392,4087,10392,158044,26898,-118736,-23167,-245852,73696,45798,-154875,-353127,-823853,47891,-292402,1218250,-507851,211900,151272,648,-268584,75289,-325895,320838,205949,233450,72399,-3319,60740,49199,-6751,157737,-39763,-98250,65884,65663,17279,288309,45153,2884,40496,19726,44704,-31955,-141367,18426,-70326,103277,69454,-16549,-5986,-6849,44567,39550,-5196,-50023,92202,2456,40431,-20076,17653,-88698,73611,-69278,-6074,-85352,70208,86308,122801,7801,74919,34110,39930,-213,52200,25153,-45802,21602,54924,23888,-42862,21637,-43218,30240,64165,-8313,22487,-203,85271,7508,27883,-2943,-30194,22449,-66775,-165232,162352,-60717,64809,6512,74479,-33223,98107,22323,4305,-28333,1006,-45080,-25961,-30626,129641,-38351,31217,16119,35101,-58301,-37556,35341,64855,-42543,23196,16814,28855,73859,2201,44314,-10940,1275,43814,36148,40913,-50834,-21241,-46936,57640,15098,22147,45404,10578,-1655,41163,-39182,58242,-26386,-376020,246241,-14407,41259,-100543,98408,117041,-2385,-54371,63109,69399,126997,17580,-3338,-38374,-19153,20346,-108071,33922,-97658,4458,131967,22919,2097,-152196,-1103,-93606,-104158,90061,-192183,129144,138606,77205,61727,300,-415,17478,24886,1397,13656,-20556,-14608,48348,32538,-94257,-23856,-28443,-43277,21352],"dpnl_bas":[0,9185,9260,574,-18036,4544,-3482,-2227,-8088,10449,3729,-2317,-15328,1680,8399,-4903,-15399,4666,-1180,-14702,27040,25165,-40212,9010,-6893,6994,-3332,2879,-7791,7711,516,8882,-10557,6921,-2159,33367,-22274,-268,-1638,8904,-15375,11910,-1225,5805,3169,-2038,-4880,3886,4807,-2253,7590,-7981,-816,6801,-9035,12636,-12916,-10508,10723,3616,-7713,-1153,2010,-263,-26,-13976,10473,3950,708,2783,-3759,-14063,6546,18010,6048,-5026,14495,21585,-6656,-45764,89728,-56540,-2913,-938,32339,-453,-24502,-13076,-43,-1662,-1128,-4747,-223,2010,-5290,-2839,7113,-6722,5046,-6296,-2634,-1904,-2243,-12436,20824,1107,3020,1550,5474,-3144,-6172,4800,4201,19276,-21027,-165,11439,-1391,2647,-5516,7185,-3516,-7404,4243,9253,-7512,-9574,-15069,10006,-7001,-6415,14788,-17044,8789,-3476,13563,-9360,-9679,3490,5648,11604,-2311,-6418,5974,-11514,-3125,-17890,-64220,-52983,33345,-22255,39589,34297,3416,6389,16485,-17114,2092,-6255,-4699,1643,3100,-3140,-5021,5933,-13597,17549,-4835,-4360,-8311,9259,1101,-22202,40276,-4356,7605,-5067,746,1108,964,-1893,11780,-5912,2132,6236,2493,-4600,-14837,1452,-19899,30829,-28819,5704,1914,3332,1265,5103,-13189,26596,-15211,5737,4623,5685,4535,-7966,9280,-9376,-15644,19286,3520,-6415,-18676,5186,21624,8530,6305,412,-9536,8212,-4862,7911,-6823,-8582,6277,-5960,2565,-702,4526,10659,-4360,-8979,2798,8661,-4981,-889,-2735,2405,6708,-7547,-1303,-5412,1520,9712,9823,-5733,9001,35933,-8770,8792,13010,10385,-4248,-9877,-325,-3159,-16017,7250,36120,1019,-20136,282,-10319,1830,3662,-3892,-2407,1255,394,-9442,22535,-24179,4355,51080,-53372,10657,-10962,4692,9343,-1798,11319,-8284,2971,-9133,-619,-1194,-10605,15016,6332,18445,-16876,-21621,3497,29666,-43510,-6725,7714,-33115,-11592,45781,30688,-22581,28514,-21189,24179,36469,8395,-8977,4626,-10564,-195,-48693,33885,-7676,-212376,94523,-152615,64942,-55179,-170255,-118036,-18967,41359,36890,-12564,51692,-26701,-46599,40244,-12372,-2787,-1851,-7545,46248,-86007,38059,12749,-26267,9748,16039,36613,7555,3690,-5416,967,-24932,41745,-6091,-22352,16045,-17817,14752,16920,30332,-38108,-13294,16422,3282,-3710,-20548,28121,-2056,-1193,1151,-13893,-902,1947,2581,-6329,4131,-2028,15543,13110,5395,5859,-7079,-8436,8701,10515,11741,-30019,21219,4681,1442,-12054,8458,-8809,4888,13663,-4022,6021,2025,22329,-1551,-4604,-5164,-5815,32509,-37077,-29761,46725,-21302,7469,2332,18093,-11521,13566,-7944,9324,-7180,2049,-2920,-760,652,12617,-4995,609,-2656,8929,-7249,24809,-9864,-104,-15811,-256,345,-342,1681,5037,483,-1649,7555,4020,-6727,-2733,-123,9880,2470,565,-13112,-5927,5751,-6110,1592,9052,-8121,7177,721,-110063,91393,-11133,-1787,-28097,45882,17784,-6164,-5317,11375,-5055,14509,-4001,-17347,59671,-36391,4867,-8335,11827,-5622,-5339,-1583,1587,-4609,-11968,14357,-20696,-22325,50660,-61802,35157,16915,3940,5188,1548,-3712,5457,-1074,-3273,-815,5266,-6974,59,15749,-14362,-11959,-6610,11189,-4059],"pos_bas":[-1550,-1599,-1619,-1604,-1505,-1507,-1472,-1472,-1464,-1463,-1493,-1441,-1377,-1353,-1339,-1331,-1314,-1311,-1285,-1280,-1303,-1272,-1265,-1248,-1245,-1253,-1251,-1261,-1253,-1209,-1234,-1253,-1229,-1228,-1193,-1196,-1302,-1307,-1299,-1314,-1308,-1339,-1386,-1402,-1367,-1402,-1439,-1435,-1457,-1463,-1464,-1464,-1577,-1545,-1518,-1485,-1470,-1473,-1473,-1476,-1449,-1448,-1440,-1456,-1448,-1491,-1451,-1437,-1429,-1468,-1432,-1487,-1553,-1563,-1603,-1607,-1683,-1599,-1505,-1498,-1509,-1454,-1415,-1515,-1542,-1457,-1380,-1318,-1307,-1300,-1278,-1269,-1247,-1234,-1230,-1222,-1218,-1204,-1202,-1193,-1168,-1178,-1159,-1121,-1091,-1117,-1098,-1097,-1183,-1181,-1174,-1212,-1242,-1325,-1354,-1367,-1437,-1447,-1449,-1542,-1552,-1530,-1523,-1512,-1525,-1508,-1479,-1432,-1417,-1409,-1383,-1401,-1380,-1363,-1351,-1376,-1392,-1412,-1363,-1362,-1464,-1498,-1424,-1401,-1441,-1337,-1407,-1543,-1825,-1746,-1825,-1531,-1506,-1479,-1338,-1301,-1218,-1204,-1168,-1159,-1152,-1140,-1138,-1105,-1099,-1072,-1063,-1081,-1064,-965,-944,-923,-1019,-820,-779,-788,-851,-915,-908,-914,-805,-1355,-1564,-1545,-1534,-1539,-1521,-1526,-1504,-1530,-1530,-1535,-1496,-1522,-1484,-1456,-1457,-1437,-1407,-1421,-1408,-1403,-1392,-1384,-1381,-1399,-1387,-1384,-1363,-1353,-1359,-1415,-1392,-1387,-1335,-1305,-1307,-1311,-1302,-1295,-1292,-1274,-1252,-1237,-1240,-1235,-1246,-1255,-1259,-1287,-1268,-1281,-1327,-1366,-1363,-1383,-1373,-1365,-1420,-1404,-1415,-1479,-1479,-1093,-1146,-1655,-1620,-1560,-1609,-1672,-1689,-1699,-1620,-1572,-1639,-1624,-1733,-1713,-1693,-1567,-1576,-1514,-1479,-1450,-1425,-1405,-1408,-1448,-1408,-1423,-1390,-1405,-1420,-1380,-1360,-1345,-1364,-1322,-1312,-1312,-1284,-1277,-1246,-1240,-1230,-1241,-1221,-1229,-1211,-1341,-1187,-1282,-1465,-1273,-1613,-1498,-2272,-2481,-2418,-2775,-2282,-2025,-2565,-2068,-2437,-1698,-1589,-1573,-1635,-1646,-1793,-1753,-1709,-1663,-2087,-2725,-2747,-2902,-1957,-2363,-2156,-2049,-2084,-2353,-2332,-2630,-2312,-2144,-1889,-1805,-1795,-1716,-1708,-1620,-1504,-1532,-1601,-1535,-1479,-1490,-1299,-1285,-1278,-1272,-1271,-1259,-1248,-1231,-1222,-1219,-1193,-1206,-1179,-1188,-1187,-1196,-1226,-1226,-1199,-1266,-1290,-1337,-1331,-1369,-1303,-1426,-1403,-1438,-1401,-1623,-1571,-1508,-1503,-1468,-1448,-1420,-1419,-1402,-1391,-1385,-1381,-1365,-1357,-1359,-1345,-1348,-1339,-1328,-1325,-1313,-1309,-1305,-1302,-1301,-1293,-1288,-1284,-1278,-1274,-1262,-1255,-1258,-1256,-1266,-1253,-1278,-1288,-1286,-1278,-1277,-1259,-1247,-1231,-1289,-1277,-1295,-1307,-1322,-1300,-1279,-1312,-1350,-1343,-1370,-1381,-1393,-1409,-1410,-1417,-1416,-1415,-1419,-1558,-1533,-1550,-1561,-1580,-1552,-1531,-1517,-1498,-1489,-1487,-1466,-1474,-1453,-1458,-1581,-1493,-1491,-1468,-1498,-1469,-1418,-1412,-1426,-1403,-1376,-1343,-1337,-1332,-1338,-1331,-1314,-1326,-1315,-1335,-1325,-1278,-1271,-1264,-1276,-1273,-1277,-1321,-1283,-1391,-1295,-1185,-1156,-1149,-1138,-1094,-1089,-1097,-1092,-1098,-1044,-1023,-1099,-1130,-979,-917,-820,-593,-613],"extremos":[313,318,315,319,447,314,448,80,333,316],"peso_top10":0.5499995409729648,"strikes":[{"ini":0,"fin":52,"K":4550.0,"tipo":"P","n":-25,"anual":false,"venc":"2024-03-15"},{"ini":0,"fin":52,"K":4900.0,"tipo":"C","n":10,"anual":false,"venc":"2024-03-15"},{"ini":52,"fin":119,"K":4900.0,"tipo":"P","n":-25,"anual":false,"venc":"2024-06-21"},{"ini":52,"fin":119,"K":5250.0,"tipo":"C","n":10,"anual":false,"venc":"2024-06-21"},{"ini":119,"fin":182,"K":5250.0,"tipo":"P","n":-25,"anual":false,"venc":"2024-09-20"},{"ini":119,"fin":182,"K":5650.0,"tipo":"C","n":10,"anual":false,"venc":"2024-09-20"},{"ini":182,"fin":245,"K":5450.0,"tipo":"P","n":-25,"anual":false,"venc":"2024-12-20"},{"ini":182,"fin":245,"K":5850.0,"tipo":"C","n":10,"anual":false,"venc":"2024-12-20"},{"ini":245,"fin":305,"K":5700.0,"tipo":"P","n":-25,"anual":false,"venc":"2025-03-21"},{"ini":245,"fin":305,"K":6100.0,"tipo":"C","n":10,"anual":false,"venc":"2025-03-21"},{"ini":305,"fin":369,"K":5450.0,"tipo":"P","n":-25,"anual":false,"venc":"2025-06-20"},{"ini":305,"fin":369,"K":5850.0,"tipo":"C","n":10,"anual":false,"venc":"2025-06-20"},{"ini":369,"fin":432,"K":5750.0,"tipo":"P","n":-25,"anual":false,"venc":"2025-09-19"},{"ini":369,"fin":432,"K":6150.0,"tipo":"C","n":10,"anual":false,"venc":"2025-09-19"},{"ini":432,"fin":495,"K":6400.0,"tipo":"P","n":-25,"anual":false,"venc":"2025-12-19"},{"ini":432,"fin":495,"K":6850.0,"tipo":"C","n":10,"anual":false,"venc":"2025-12-19"},{"ini":0,"fin":245,"K":4500.0,"tipo":"P","n":-10,"anual":true,"venc":"2024-12-20"},{"ini":0,"fin":245,"K":5000.0,"tipo":"C","n":5,"anual":true,"venc":"2024-12-20"},{"ini":245,"fin":495,"K":5650.0,"tipo":"P","n":-10,"anual":true,"venc":"2025-12-19"},{"ini":245,"fin":495,"K":6250.0,"tipo":"C","n":5,"anual":true,"venc":"2025-12-19"}],"err":{"sin":1680387.2107498292,"bas":404363.310819516,"bas_std":385202.20124570216,"bas_costes":19161.109573813832,"costes_tot":37637.893805705746,"N":495,"pnl_fin_sin":2868248.46474537,"pnl_fin_bas":-263297.09094109014,"dd_sin":-2067931.0274054285,"dd_bas":-605554.9524828102},"abril2":{"spx0":5631.04,"spx1":5665.04,"put0":114.6,"put1":148.7,"call0":91.35,"call1":69.05,"pnl_bas":-212376.3401220534},"perfil":{"S0":4744.18,"Kp":4550.0,"np":-25,"pp":46.0,"Kc":4900.0,"nc":10,"pc":40.42},"barras":3448,"faltan_precios":[175,1984],"pnl_prop":[0,4575,11186,13077,5981,10004,10644,7838,118,8551,9242,12206,2314,4697,13719,9054,-4760,-67,-1416,-16020,13985,41614,1696,12170,3574,6653,3095,3428,-4112,10142,4227,9853,1990,8372,10384,42874,14405,13806,15017,22490,8506,17285,11233,17622,23315,19160,11896,16156,21172,19124,26631,18439,19082,27794,20054,33287,21156,10410,20730,24083,17611,16443,18436,18337,18413,4232,14026,17713,18351,22411,19472,6682,10494,28960,36027,30957,44916,70310,63903,18232,107089,53859,51342,43449,72049,82600,65785,58770,59233,57596,58447,53917,53773,56200,51227,48397,55486,48704,53555,47535,46568,42421,40034,30653,55324,55158,58222,59708,63817,60932,55355,58782,62176,79695,58977,58931,66527,64809,67761,62457,67920,66303,59207,63991,70547,64305,58857,49425,59815,53116,48391,62854,49007,58671,56603,67382,55850,43335,48444,53830,60967,57923,55061,61007,51154,48175,28714,-33628,-70806,-41725,-56552,-34571,-1030,2143,-2363,14425,5226,7933,3730,-981,609,4233,-209,-4781,662,-10364,6363,-2828,-7847,-4211,6973,9694,-4027,25129,19414,20599,10924,10473,11711,12740,10634,14152,8622,10766,16762,19638,14447,233,957,-16329,14657,-13761,-9499,-3972,-2673,-4595,1320,-15328,5286,-6560,-2077,2273,6509,12006,4594,19356,8592,-6606,11301,13293,10617,4348,8181,31479,33433,31205,27730,15976,24270,20702,28530,25849,20596,25778,17890,20466,17346,20378,30125,23679,15466,17596,25046,20201,20049,16321,20715,28494,17947,17156,11882,12946,21353,23839,17951,24110,59069,45827,54388,63535,71762,65481,57847,59086,56587,41176,44291,80496,81428,58176,57798,51200,53083,55534,52447,50070,51686,53609,45356,68481,44252,49867,101932,48399,57993,46960,52623,61892,60066,71706,62378,65449,55537,54046,54922,54288,70776,78902,97262,88065,71476,84734,114573,66819,88502,97930,72541,59294,109835,126601,101513,129795,123723,163896,204529,213245,199887,203942,197536,197332,146856,179561,168984,-48197,74506,-59763,4524,-62311,-91983,-185899,-204186,-165549,-125628,-121726,-68593,-110290,-148564,-108182,-139978,-146627,-148169,-163204,-117094,-208464,-185692,-167074,-186817,-179244,-167342,-128205,-153947,-153937,-160144,-163410,-193387,-151808,-154586,-160811,-145051,-154436,-153858,-145055,-108014,-149167,-162986,-148951,-148528,-152119,-170968,-147735,-149766,-151157,-148702,-164526,-162248,-166231,-164071,-170323,-167475,-170405,-159081,-156713,-151423,-149999,-160758,-174156,-164254,-159133,-148582,-176775,-155542,-156517,-157859,-165732,-158816,-162630,-161236,-154988,-158262,-154673,-152191,-140961,-143330,-151072,-156303,-159492,-125820,-159469,-173106,-140348,-156357,-156828,-155006,-144649,-153175,-151417,-162874,-152947,-157701,-155376,-153174,-150435,-145110,-151184,-152377,-155343,-159889,-153357,-156369,-125325,-136396,-136602,-153232,-154650,-154831,-155900,-155422,-150351,-150027,-151657,-144080,-140110,-146814,-149844,-148642,-138304,-135440,-134523,-147907,-154531,-150156,-157036,-155230,-147873,-153706,-149854,-146866,-236236,-157967,-168942,-172430,-196294,-152245,-140017,-146270,-149752,-139672,-147975,-136828,-142006,-160171,-94040,-131425,-127447,-127770,-117440,-115708,-121610,-132572,-132057,-137013,-140050,-124833,-141347,-159456,-113156,-155575,-125654,-125272,-125945,-123427,-121762,-125471,-121245,-125166,-128868,-131200,-123044,-128689,-137274,-123128,-131898,-144273,-150219,-131385,-135656],"prop":{"err":365795.5449427613,"std":22255.29044111497,"costes":24560.96061285076,"M":0.9537899419853424,"pnl_fin":-135655.63280949183,"cierres":496,"opera":94,"banda_med":73.52035545079627}}</script>
+<script>
+(function(){ const r=document.documentElement; try{ const t=localStorage.getItem("tema"); if(t) r.dataset.theme=t; }catch(e){}
+  document.getElementById("tema").onclick=()=>{ const o=r.dataset.theme==="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme:dark)").matches);
+    r.dataset.theme=o?"light":"dark"; try{ localStorage.setItem("tema",r.dataset.theme); }catch(e){} }; })();
+window.addEventListener("error",e=>{ const a=document.getElementById("errores"); if(a){ a.hidden=false; a.textContent="Error al dibujar los gráficos: "+e.message; } });
+</script>
+<script>
+// ===== Utilidades =====
+const D=JSON.parse(document.getElementById("datos").textContent);
+const $=id=>document.getElementById(id);
+const NS="http://www.w3.org/2000/svg";
+const nf=(x,d=0)=>x==null||!isFinite(x)?"–":x.toLocaleString("es-ES",{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:"always"}).replace("-","−");
+const sg=(x,d=0)=>(x>0?"+":"")+nf(x,d);
+const kd=(x,d=0)=>sg(x/1000,d)+" k$";
+const md=(x,d=2)=>sg(x/1e6,d)+" M$";
+const pc=(x,d=1)=>x==null||!isFinite(x)?"–":sg(x*100,d)+" %";
+const MES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const fLarga=s=>{const p=s.split("-");return `${+p[2]} ${MES[+p[1]-1]} ${p[0]}`;};
+const fMes=s=>{const p=s.split("-");return `${MES[+p[1]-1]} ${p[0].slice(2)}`;};
+const N=D.fechas.length, IDX=D.fechas.map((_,i)=>i);
+const RET=D.spx.map((v,i)=>i?v/D.spx[i-1]-1:null);
+
+function E(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function T(parent,x,y,s,attrs){const t=E("text",Object.assign({x:x,y:y},attrs||{}),parent);t.textContent=s;return t;}
+// Ancho real disponible: el gráfico se dibuja a escala 1:1 para que el texto se lea igual en el móvil
+const anchoDe=(id,max)=>Math.max(300,Math.min(max,Math.round($(id).getBoundingClientRect().width||max)));
+// Se clona el <svg> para soltar los manejadores del dibujo anterior al redibujar
+function lienzo(id,W,H,m,xd,yd){const viejo=$(id),svg=viejo.cloneNode(false);viejo.replaceWith(svg);svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const X=v=>m.l+(W-m.l-m.r)*(v-xd[0])/(xd[1]-xd[0]);const Y=v=>m.t+(H-m.t-m.b)*(1-(v-yd[0])/(yd[1]-yd[0]));
+  return {svg,W,H,m,xd,yd,X,Y};}
+function ticks(a,b,n){const p0=(b-a)/n,mag=Math.pow(10,Math.floor(Math.log10(p0))),f=p0/mag,p=(f<1.5?1:f<3?2:f<7?5:10)*mag,out=[];
+  for(let v=Math.ceil(a/p-1e-9)*p;v<=b+p*1e-9;v+=p)out.push(Math.round(v/p)*p);return out;}
+function rejillaY(c,vals,fmt){for(const v of vals){E("line",{x1:c.m.l,x2:c.W-c.m.r,y1:c.Y(v),y2:c.Y(v),class:v===0?"cero":"grid"},c.svg);T(c.svg,c.m.l-8,c.Y(v)+4,fmt(v),{"text-anchor":"end"});}}
+function ejeX(c,marcas){E("line",{x1:c.m.l,x2:c.W-c.m.r,y1:c.H-c.m.b,y2:c.H-c.m.b,class:"eje"},c.svg);for(const t of marcas)T(c.svg,c.X(t.v),c.H-c.m.b+17,t.s,{"text-anchor":"middle"});}
+function polilinea(c,xs,ys,cls){const p=[];xs.forEach((x,i)=>{const y=ys[i];if(y!=null&&isFinite(y))p.push(c.X(x).toFixed(1)+","+c.Y(y).toFixed(1));});return E("polyline",{points:p.join(" "),class:"serie "+cls},c.svg);}
+function area(c,xs,ys,cls){const p=xs.map((x,i)=>c.X(x).toFixed(1)+","+c.Y(ys[i]).toFixed(1));p.push(c.X(xs[xs.length-1]).toFixed(1)+","+c.Y(0).toFixed(1),c.X(xs[0]).toFixed(1)+","+c.Y(0).toFixed(1));return E("polygon",{points:p.join(" "),class:cls},c.svg);}
+function marcasTrimestre(comp){const out=[];let prev="";D.fechas.forEach((s,i)=>{const m=s.slice(0,7);if(m!==prev){prev=m;const mm=+s.slice(5,7);if(comp?mm%6===1:mm%3===1)out.push({v:i,s:fMes(s)});}});return out;}
+function franjaAbril(c){const a0=D.fechas.findIndex(s=>s>="2025-04-01"),a1=D.fechas.findIndex(s=>s>="2025-05-01")-1;
+  E("rect",{x:c.X(a0)-1,y:c.m.t,width:c.X(a1)-c.X(a0)+2,height:c.H-c.m.t-c.m.b,class:"banda"},c.svg);
+  T(c.svg,(c.X(a0)+c.X(a1))/2,c.m.t+12,"abr 25",{"text-anchor":"middle"});}
+// Texto con línea guía: (px,py) punto en datos; (tx,ty) posición del texto en píxeles relativos al punto
+function nota(c,px,py,dx,dy,lineas,anchor,cls){const x0=c.X(px),y0=c.Y(py),x1=x0+dx,y1=y0+dy;
+  E("line",{x1:x0,y1:y0,x2:x1,y2:y1,class:"guia"},c.svg);
+  const t=E("text",{x:x1,y:y1,class:cls||"lbl","text-anchor":anchor||"start"},c.svg);
+  const off=anchor==="end"?-4:anchor==="middle"?0:4,base=dy<0?-(lineas.length-1)*15-4:12;
+  lineas.forEach((s,k)=>{const sp=E("tspan",{x:x1+off,y:y1+base+k*15},t);sp.textContent=s;});}
+function leyenda(id,items){const el=$(id);el.replaceChildren();for(const it of items){const s=document.createElement("span");const k=document.createElement("i");
+  k.className=it.tipo==="linea"?"lk"+(it.disc?" disc":""):"sw";if(it.tipo==="linea")k.style.borderTopColor=it.color;else k.style.background=it.color;
+  s.appendChild(k);s.appendChild(document.createTextNode(it.nombre));el.appendChild(s);}}
+function tabla(id,cab,filas){const t=document.createElement("table"),th=document.createElement("thead"),tr=document.createElement("tr");
+  cab.forEach(h=>{const c=document.createElement("th");c.textContent=h;tr.appendChild(c);});th.appendChild(tr);t.appendChild(th);
+  const tb=document.createElement("tbody");filas.forEach(f=>{const r=document.createElement("tr");f.forEach(v=>{const c=document.createElement("td");c.textContent=v;r.appendChild(c);});tb.appendChild(r);});
+  t.appendChild(tb);const w=document.createElement("div");w.className="tabla";w.appendChild(t);$(id).replaceChildren(w);}
+
+// ===== Tooltip (los valores mandan, el nombre acompaña; claves de línea) =====
+const TIP=$("tip");
+function rellenarTip(info){TIP.replaceChildren();const h=document.createElement("div");h.className="tip-t";h.textContent=info.titulo;TIP.appendChild(h);
+  for(const f of info.filas){const r=document.createElement("div");r.className="tip-f";const k=document.createElement("i");k.className="key "+(f.cls||"vacia");r.appendChild(k);
+    const b=document.createElement("b");b.textContent=f.valor;r.appendChild(b);const s=document.createElement("span");s.textContent=f.nombre;r.appendChild(s);TIP.appendChild(r);}
+  TIP.hidden=false;}
+// El tooltip nunca se sale de la pantalla (importante en el móvil)
+function colocar(left,top){const maxL=window.scrollX+document.documentElement.clientWidth-TIP.offsetWidth-4;
+  TIP.style.left=Math.max(window.scrollX+4,Math.min(left,maxL))+"px";TIP.style.top=top+"px";}
+function tipSvg(svg,x,info,ySvg){rellenarTip(info);const R=svg.getBoundingClientRect(),sc=R.width/svg.viewBox.baseVal.width,px=R.left+window.scrollX+x*sc;
+  let left=px+14;if(x*sc>R.width*0.58)left=px-14-TIP.offsetWidth;
+  colocar(left,ySvg==null?R.top+window.scrollY+6:R.top+window.scrollY+ySvg*sc-TIP.offsetHeight/2);}
+function tipEl(el,info){rellenarTip(info);const R=el.getBoundingClientRect();colocar(R.left+window.scrollX+R.width/2-TIP.offsetWidth/2,R.bottom+window.scrollY+6);}
+function sinTip(){TIP.hidden=true;}
+// Con el dedo no hay "salir del gráfico": el tooltip se queda hasta tocar fuera o tocar otro gráfico
+let activoFuera=null;
+function activar(f){if(activoFuera&&activoFuera!==f)activoFuera();activoFuera=f;}
+document.addEventListener("pointerdown",e=>{if(activoFuera&&!e.target.closest("svg,.seg")){activoFuera();activoFuera=null;}});
+function tocable(el,mostrar){const f=()=>sinTip(),on=()=>{activar(f);mostrar();};
+  el.addEventListener("pointerenter",on);el.addEventListener("pointerdown",on);el.addEventListener("focus",on);
+  el.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")sinTip();});el.addEventListener("blur",sinTip);}
+
+// Cruceta: sigue al puntero o al dedo, salta al dato más cercano; con el teclado, flechas (Mayús = 10 pasos)
+function cruceta(c,xs,info,puntos){const g=E("g",{},c.svg);g.style.display="none";const l=E("line",{y1:c.m.t,y2:c.H-c.m.b,class:"cruz-l"},g);
+  const ps=(puntos||[]).map(p=>({ys:p.ys,el:E("circle",{r:5,class:"pto "+p.cls},g)}));
+  c.svg.setAttribute("tabindex","0");let cur=null;
+  const cerca=px=>{const v=c.xd[0]+(px-c.m.l)/(c.W-c.m.l-c.m.r)*(c.xd[1]-c.xd[0]);let lo=0,hi=xs.length-1;while(hi-lo>1){const mi=(lo+hi)>>1;if(xs[mi]<v)lo=mi;else hi=mi;}return Math.abs(xs[lo]-v)<=Math.abs(xs[hi]-v)?lo:hi;};
+  function fuera(){g.style.display="none";sinTip();}
+  function ver(i){activar(fuera);cur=i;const x=c.X(xs[i]);l.setAttribute("x1",x);l.setAttribute("x2",x);g.style.display="";
+    ps.forEach(p=>{const y=p.ys[i];if(y==null||!isFinite(y)){p.el.style.display="none";return;}p.el.style.display="";p.el.setAttribute("cx",x);p.el.setAttribute("cy",c.Y(y));});
+    tipSvg(c.svg,x,info(i));}
+  const mover=e=>{const R=c.svg.getBoundingClientRect(),px=(e.clientX-R.left)*c.W/R.width;if(px<c.m.l-6||px>c.W-c.m.r+6){if(e.pointerType==="mouse")fuera();return;}ver(cerca(px));};
+  c.svg.addEventListener("pointermove",mover);c.svg.addEventListener("pointerdown",mover);
+  c.svg.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")fuera();});c.svg.addEventListener("blur",fuera);
+  c.svg.addEventListener("focus",()=>ver(cur==null?xs.length-1:cur));
+  c.svg.addEventListener("keydown",e=>{if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();const p=e.shiftKey?10:1,i0=cur==null?xs.length-1:cur;ver(Math.max(0,Math.min(xs.length-1,i0+(e.key==="ArrowRight"?p:-p))));}else if(e.key==="Escape")fuera();});}
+
+// ===== 1. La cartera en el tiempo =====
+function graficoTiempo(){
+  const W=anchoDe("gTiempo",960),comp=W<600,H=comp?360:420,m=comp?{l:44,r:52,t:12,b:30}:{l:56,r:70,t:12,b:30},y0=4200,y1=7000,c=lienzo("gTiempo",W,H,m,[0,N-1],[y0,y1]);
+  rejillaY(c,ticks(y0,y1,7),v=>nf(v));ejeX(c,marcasTrimestre(comp));
+  for(const s of D.strikes)E("line",{x1:c.X(s.ini),x2:c.X(s.fin),y1:c.Y(s.K),y2:c.Y(s.K),class:"serie "+(s.tipo==="P"?"c-put":"c-call")+(s.anual?" anual":"")},c.svg);
+  polilinea(c,IDX,D.spx,"c-spx");
+  T(c.svg,c.X(N-1)+6,c.Y(D.spx[N-1])+4,"S&P 500",{class:"lbl"});
+  const q=k=>D.strikes.find(s=>!s.anual&&s.K===k[0]&&s.tipo===k[1]);
+  const cl=q([5250,"C"]),pu=q([5750,"P"]);
+  if(!comp){  // en pantalla estrecha la leyenda identifica las series y no caben las notas largas
+    nota(c,(cl.ini+cl.fin)/2,cl.K,-60,-150,["calls compradas (+10)","≈ 3 % por encima del SPX"],"middle");
+    nota(c,(pu.ini+pu.fin)/2,pu.K,0,95,["puts vendidas (−25)","≈ 4 % por debajo del SPX"],"middle");}
+  const ab=D.fechas.filter(s=>s.startsWith("2025-04")).map(s=>D.fechas.indexOf(s));
+  const iMin=ab.reduce((a,b)=>D.spx[b]<D.spx[a]?b:a,ab[0]);
+  E("circle",{cx:c.X(iMin),cy:c.Y(D.spx[iMin]),r:5,class:"pto c-spx"},c.svg);
+  if(comp)nota(c,iMin,D.spx[iMin],10,22,[fLarga(D.fechas[iMin])+": "+nf(D.spx[iMin])],"start");
+  else nota(c,iMin,D.spx[iMin],-20,74,[fLarga(D.fechas[iMin])+": SPX en "+nf(D.spx[iMin]),"por debajo de las puts vendidas (5.450 y 5.650)"],"end");
+  cruceta(c,IDX,i=>({titulo:fLarga(D.fechas[i]),filas:[{cls:"c-spx",valor:nf(D.spx[i],2),nombre:"S&P 500"}].concat(
+    D.strikes.filter(s=>s.ini<=i&&i<=s.fin).map(s=>({cls:(s.tipo==="P"?"c-put":"c-call")+(s.anual?" anual":""),valor:nf(s.K)+" ("+pc(s.K/D.spx[i]-1)+")",
+      nombre:(s.tipo==="P"?"put vendida ":"call comprada ")+(s.anual?"anual":"trimestral")+" ("+sg(s.n)+")"})))}),[{ys:D.spx,cls:"c-spx"}]);
+  leyenda("leyTiempo",[{tipo:"linea",color:"var(--v-tinta)",nombre:"S&P 500 (cierre)"},{tipo:"linea",color:"var(--v-naranja)",nombre:"strike de la put vendida trimestral (−25)"},
+    {tipo:"linea",color:"var(--v-aqua)",nombre:"strike de la call comprada trimestral (+10)"},{tipo:"linea",color:"var(--v-naranja)",disc:true,nombre:"put anual (−10)"},{tipo:"linea",color:"var(--v-aqua)",disc:true,nombre:"call anual (+5)"}]);
+  tabla("tTiempo",["Opción","Contratos","Strike","Desde","Vence","SPX al abrir","Distancia al abrir","SPX mín.–máx. en el periodo","¿Cruzó el strike?"],
+    D.strikes.map(s=>{const tramo=D.spx.slice(s.ini,s.fin+1),mn=Math.min(...tramo),mx=Math.max(...tramo),S0=D.spx[s.ini];
+      const cruza=s.tipo==="P"?(mn<s.K?"sí, el SPX bajó de "+nf(s.K):"no"):(mx>s.K?"sí, el SPX superó "+nf(s.K):"no");
+      return [(s.tipo==="P"?"Put":"Call")+(s.anual?" anual":" trimestral"),sg(s.n),nf(s.K),fLarga(D.fechas[s.ini]),fLarga(s.venc),nf(S0,2),pc(s.K/S0-1),nf(mn)+" – "+nf(mx),cruza];}));
+}
+
+// ===== 2. Perfil a vencimiento de la primera pareja =====
+function graficoPerfil(){
+  const P=D.perfil,W=anchoDe("gPerfil",480),comp=W<420,H=340,m={l:60,r:12,t:40,b:36},xs=[];for(let s=4150;s<=5250;s+=5)xs.push(s);
+  const pyg=s=>P.np*100*(Math.max(P.Kp-s,0)-P.pp)+P.nc*100*(Math.max(s-P.Kc,0)-P.pc),ys=xs.map(pyg);
+  const c=lienzo("gPerfil",W,H,m,[4150,5250],[-1000000,500000]);
+  area(c,xs,ys.map(v=>Math.max(v,0)),"lavado-pos");area(c,xs,ys.map(v=>Math.min(v,0)),"lavado-neg");
+  rejillaY(c,ticks(-1000000,500000,6),v=>v===0?"0":nf(v/1000)+" k$");
+  ejeX(c,(W<360?[4200,4600,5000]:[4200,4400,4600,4800,5000,5200]).map(v=>({v,s:nf(v)})));
+  T(c.svg,(m.l+W-m.r)/2,H-2,"SPX al vencimiento",{"text-anchor":"middle",class:"tit-eje"});
+  const vref=(x,fila,txt)=>{E("line",{x1:c.X(x),x2:c.X(x),y1:m.t,y2:H-m.b,class:"vref"},c.svg);T(c.svg,c.X(x),m.t-8-fila*14,txt,{"text-anchor":"middle",class:"lbl"});};
+  vref(P.Kp,0,"K put 4.550");vref(P.Kc,0,"K call 4.900");vref(P.S0,1,"SPX hoy 4.744");
+  polilinea(c,xs,ys,"c-cartera");
+  const neta=pyg((P.Kp+P.Kc)/2),eq=P.Kp+neta/(P.np*100);
+  E("circle",{cx:c.X(eq),cy:c.Y(0),r:5,class:"pto c-cartera"},c.svg);
+  nota(c,eq,0,-12,-22,["equilibrio "+nf(eq,0)],"end");
+  T(c.svg,m.l+50,c.Y(-760000),"pierdes 2.500 $",{class:"lbl"});T(c.svg,m.l+50,c.Y(-760000)+15,"por punto",{class:"lbl"});
+  nota(c,5180,pyg(5180),0,95,["ganas 1.000 $","por punto"],"end");
+  T(c.svg,c.X((P.Kp+P.Kc)/2),c.Y(neta)-10,(comp?"prima +":"prima neta: +")+nf(neta)+" $",{"text-anchor":"middle",class:"lbl"});
+  cruceta(c,xs,i=>({titulo:"SPX al vencimiento: "+nf(xs[i]),filas:[{cls:"c-cartera",valor:sg(ys[i])+" $",nombre:"resultado de la pareja"},{valor:pc(xs[i]/P.S0-1),nombre:"frente al SPX de hoy"}]}),[{ys,cls:"c-cartera"}]);
+  tabla("tPerfil",["SPX al vencimiento","Frente a hoy","Resultado"],[4150,4300,4450,Math.round(eq),4550,Math.round(P.S0),4900,5050,5250].map(s=>[nf(s),pc(s/P.S0-1),sg(pyg(s))+" $"]));
+}
+
+// ===== 3. Composición del error y escala de M =====
+function bloqueNota(){
+  const e=D.err,eb=e.bas,errM=M=>eb*(1-M/10);
+  const tiles=[["Error sin cubrir",md(e.sin).replace("+",""),"lo que quita cubrir la delta",false],["Error del baseline",nf(eb/1000)+" k$","M = 0 por definición",true],
+    ["Para M = 1",nf(errM(1)/1000)+" k$","solo un 10 % menos que el baseline",false],["Comisiones del baseline",nf(e.bas_costes/eb*100,1)+" %","del error del baseline",false]];
+  const box=$("tilesNota");box.replaceChildren();
+  for(const [a,b,c2,dest] of tiles){const d=document.createElement("div");d.className="tile"+(dest?" dest":"");const s=document.createElement("span");s.textContent=a;const v=document.createElement("b");v.textContent=b;const sm=document.createElement("small");sm.textContent=c2;d.append(s,v,sm);box.appendChild(d);}
+  const seg=$("seg");seg.replaceChildren();seg.setAttribute("aria-label",`Error anual del baseline: ${nf(eb)} $, de los que ${nf(e.bas_std)} $ son variabilidad y ${nf(e.bas_costes)} $ comisiones`);
+  const partes=[["s1","Variabilidad del P&L diario",e.bas_std],["s2","Comisiones anualizadas",e.bas_costes]];
+  for(const [cls,nom,v] of partes){const b=document.createElement("div");b.className="seg-b "+cls;b.style.flex=String(v);b.tabIndex=0;
+    const info={titulo:nom,filas:[{valor:nf(v)+" $",nombre:"("+nf(v/eb*100,1)+" % del error)"}]};
+    tocable(b,()=>tipEl(b,info));
+    if(cls==="s1"){const t=document.createElement("span");t.textContent="Variabilidad · "+nf(v/eb*100,0)+" %";b.appendChild(t);}
+    seg.appendChild(b);}
+  leyenda("segLey",[{tipo:"caja",color:"var(--v-azul)",nombre:"Variabilidad: desv. típica del P&L diario × √252 = "+nf(e.bas_std)+" $"},{tipo:"caja",color:"var(--v-azul-claro)",nombre:"Comisiones × 252/N = "+nf(e.bas_costes)+" $ ("+nf(e.bas_costes/eb*100,1)+" %)"}]);
+  // Escala de M
+  const W=anchoDe("gRegla",960),comp=W<600,H=190,m=comp?{l:20,r:20,t:52,b:92}:{l:40,r:40,t:52,b:92},c=lienzo("gRegla",W,H,m,[0,1.3],[0,1]),yA=c.Y(0.5);
+  E("rect",{x:c.X(0.5),y:yA-9,width:c.X(0.6)-c.X(0.5),height:18,rx:4,class:"franja"},c.svg);
+  E("line",{x1:c.X(0),x2:c.X(1.3),y1:yA,y2:yA,class:"cero"},c.svg);
+  for(let v=0;v<=1.3001;v+=0.1){const x=c.X(v),fuerte=Math.abs(v-Math.round(v))<1e-9||Math.abs(v-0.5)<1e-9;E("line",{x1:x,x2:x,y1:yA-(fuerte?6:3),y2:yA+(fuerte?6:3),class:"eje"},c.svg);}
+  // an: anclaje del texto ("start" junto al borde izquierdo, "end" contra el borde derecho en pantalla estrecha)
+  const marca=(M,arriba,l1,l2,an)=>{const x=c.X(M);E("circle",{cx:x,cy:yA,r:5,class:"marca"},c.svg);
+    const y=arriba?yA-20:yA+26,xt=an==="start"?x-6:an==="end"?W-4:x;an=an||"middle";T(c.svg,xt,y,l1,{"text-anchor":an,class:"lbl-b"});T(c.svg,xt,arriba?y-15:y+15,l2,{"text-anchor":an,class:"lbl"});};
+  marca(0,true,"M = 0 · baseline","error "+nf(errM(0)/1000)+" k$","start");
+  marca(1,true,"M = 1 · muy bueno","error "+nf(errM(1)/1000)+" k$");
+  marca(1.1,false,"M = 1,1 · muy difícil","error "+nf(errM(1.1)/1000)+" k$",comp?"end":undefined);
+  T(c.svg,c.X(0.55),yA+26,comp?"IV real, diario:":"IV real, diario: M ≈ 0,5–0,6",{"text-anchor":"middle",class:"lbl-b"});
+  T(c.svg,c.X(0.55),yA+41,comp?"M ≈ 0,5–0,6":"tu primer punto de control",{"text-anchor":"middle",class:comp?"lbl-b":"lbl"});
+  if(!comp)T(c.svg,c.X(1.3),yA-12,"M = 10 sería error 0",{"text-anchor":"end",class:"tit-eje"});
+  // Solución propuesta: tercera fila de texto para no pisar las etiquetas de M = 1 y M = 1,1
+  const P=D.prop,xp=c.X(P.M);E("line",{x1:xp,x2:xp,y1:yA+6,y2:yA+50,class:"guia"},c.svg);E("circle",{cx:xp,cy:yA,r:6,class:"marca c-prop"},c.svg);
+  T(c.svg,xp,yA+64,"Solución final · M = "+nf(P.M,2),{"text-anchor":comp?"end":"middle",class:"lbl-b"});
+  T(c.svg,xp,yA+79,"error "+nf(P.err/1000)+" k$",{"text-anchor":comp?"end":"middle",class:"lbl"});
+  const ref={0:"baseline",0.5:"",0.6:"",0.6857:"versión anterior (sin banda)",0.9039:"versión anterior (v4, con banda)",1:"muy bueno",1.1:"muy difícil",2:""};ref[P.M]="solución final";
+  tabla("tRegla",["M","Error anual equivalente","Frente al baseline","Referencia"],[0,0.5,0.6,0.6857,0.9039,P.M,1,1.1,2].map(M=>[nf(M,Math.abs(M*10-Math.round(M*10))<1e-9?1:2),nf(errM(M))+" $",pc(-M/10,1),ref[M]]));
+}
+
+// ===== 4. P&L acumulado =====
+function graficoAcum(){
+  const W=anchoDe("gAcum",960),comp=W<600,H=comp?320:360,m=comp?{l:52,r:12,t:16,b:30}:{l:62,r:118,t:16,b:30},c=lienzo("gAcum",W,H,m,[0,N-1],[-750000,3250000]);
+  franjaAbril(c);rejillaY(c,ticks(-500000,3000000,7),v=>v===0?"0":nf(v/1e6,1)+" M$");ejeX(c,marcasTrimestre(comp));
+  polilinea(c,IDX,D.pnl_sin,"c-sin");polilinea(c,IDX,D.pnl_bas,"c-bas");polilinea(c,IDX,D.pnl_prop,"c-prop");
+  if(!comp){T(c.svg,c.X(N-1)+8,c.Y(D.pnl_sin[N-1])+4,"Sin cubrir "+md(D.pnl_sin[N-1]),{class:"lbl"});
+    // las dos líneas cubiertas acaban cerca: se separan las etiquetas al menos 15 px
+    const yb=c.Y(D.pnl_bas[N-1]),yp=c.Y(D.pnl_prop[N-1]),sep=Math.max(0,15-Math.abs(yb-yp))/2,arribaP=yp<=yb;
+    T(c.svg,c.X(N-1)+8,yp+4+(arribaP?-sep:sep),"Propuesta "+md(D.pnl_prop[N-1]),{class:"lbl"});
+    T(c.svg,c.X(N-1)+8,yb+4+(arribaP?sep:-sep),"Baseline "+md(D.pnl_bas[N-1]),{class:"lbl"});}
+  cruceta(c,IDX,i=>({titulo:fLarga(D.fechas[i]),filas:[{cls:"c-sin",valor:md(D.pnl_sin[i]),nombre:"sin cubrir, acumulado"},{cls:"c-bas",valor:md(D.pnl_bas[i]),nombre:"baseline, acumulado"},{cls:"c-prop",valor:md(D.pnl_prop[i]),nombre:"solución final, acumulado"},{cls:"c-spx",valor:nf(D.spx[i],2),nombre:"S&P 500"}]}),
+    [{ys:D.pnl_sin,cls:"c-sin"},{ys:D.pnl_bas,cls:"c-bas"},{ys:D.pnl_prop,cls:"c-prop"}]);
+  leyenda("leyAcum",[{tipo:"linea",color:"var(--v-gris)",nombre:"Sin cubrir (posición 0 siempre)"},{tipo:"linea",color:"var(--v-azul)",nombre:"Baseline (delta de Black-Scholes con σ = 18 %, una vez al día)"},{tipo:"linea",color:"var(--v-naranja)",nombre:"Solución final (IV de cada opción, delta de mínima varianza y banda de no operar con suelo de volatilidad realizada)"}]);
+  const filas=[];D.fechas.forEach((s,i)=>{if(i===N-1||D.fechas[i+1].slice(0,7)!==s.slice(0,7))filas.push([fLarga(s),nf(D.spx[i],2),md(D.pnl_sin[i]),md(D.pnl_bas[i]),md(D.pnl_prop[i])]);});
+  tabla("tAcum",["Fecha","S&P 500","Sin cubrir","Baseline","Propuesta"],filas);
+}
+
+// ===== 5. P&L diario del baseline =====
+function graficoDiario(){
+  const W=anchoDe("gDiario",960),comp=W<600,H=comp?300:340,m=comp?{l:52,r:12,t:16,b:30}:{l:62,r:16,t:16,b:30},c=lienzo("gDiario",W,H,m,[0,N-1],[-240000,120000]);
+  rejillaY(c,ticks(-240000,120000,7),v=>v===0?"0":nf(v/1000)+" k$");ejeX(c,marcasTrimestre(comp));
+  const ext=new Set(D.extremos);
+  for(let i=1;i<N;i++)if(!ext.has(i))E("line",{x1:c.X(i),x2:c.X(i),y1:c.Y(0),y2:c.Y(D.dpnl_bas[i]),class:"aguja"},c.svg);
+  for(const i of D.extremos){E("line",{x1:c.X(i),x2:c.X(i),y1:c.Y(0),y2:c.Y(D.dpnl_bas[i]),class:"aguja ext"},c.svg);E("circle",{cx:c.X(i),cy:c.Y(D.dpnl_bas[i]),r:4,class:"pto c-bas"},c.svg);}
+  const peor=D.extremos[0];
+  nota(c,peor,D.dpnl_bas[peor],comp?-20:-40,-6,[fLarga(D.fechas[peor])+": "+kd(D.dpnl_bas[peor]),"el peor día del baseline"],"end");
+  const ab=D.extremos.filter(i=>D.fechas[i].startsWith("2025-04"));
+  if(!comp)T(c.svg,c.X(Math.min(...ab))-8,c.Y(105000),ab.length+" de los 10 días más extremos son de abril de 2025",{"text-anchor":"end",class:"lbl"});
+  cruceta(c,IDX,i=>({titulo:fLarga(D.fechas[i])+(ext.has(i)?" · entre los 10 más extremos":""),filas:[{cls:"c-bas",valor:kd(D.dpnl_bas[i],1),nombre:"baseline, P&L del día"},{cls:"c-sin",valor:kd(D.dpnl_sin[i],1),nombre:"sin cubrir"},{cls:"c-spx",valor:pc(RET[i],2),nombre:"S&P 500 en el día"}]}),
+    [{ys:D.dpnl_bas,cls:"c-bas"}]);
+  tabla("tDiario",["Fecha","Baseline","S&P 500 en el día","Sin cubrir"],D.extremos.map(i=>[fLarga(D.fechas[i]),sg(D.dpnl_bas[i])+" $",pc(RET[i],2),sg(D.dpnl_sin[i])+" $"]));
+}
+
+// ===== 6. 2 de abril de 2025 =====
+function graficoAbril(){
+  const A=D.abril2,W=anchoDe("gAbril",480),comp=W<420;
+  const filas=[[comp?"S&P 500":"S&P 500 (índice, 16:00)",A.spx1/A.spx0-1,"c-spx",A.spx0,A.spx1],[comp?"Put 5.450 (−25)":"Put 5.450 vendida (−25)",A.put1/A.put0-1,"c-put",A.put0,A.put1],[comp?"Call 5.850 (+10)":"Call 5.850 comprada (+10)",A.call1/A.call0-1,"c-call",A.call0,A.call1]];
+  const H=214,m={l:58,r:58,t:4,b:30},c=lienzo("gAbril",W,H,m,[-0.32,0.38],[0,3]);
+  E("line",{x1:m.l,x2:W-m.r,y1:H-m.b,y2:H-m.b,class:"eje"},c.svg);
+  for(const v of (comp?[-0.2,0,0.2]:[-0.3,-0.2,-0.1,0,0.1,0.2,0.3]))T(c.svg,c.X(v),H-m.b+17,v===0?"0":sg(v*100,0)+" %",{"text-anchor":"middle"});
+  E("line",{x1:c.X(0),x2:c.X(0),y1:m.t,y2:H-m.b,class:"cero"},c.svg);
+  const banda=(H-m.t-m.b)/3,alto=18;
+  filas.forEach(([nom,v,cls,a,b],k)=>{const top=m.t+banda*k,y=top+22,yc=y+alto/2,x0=c.X(0),x1=c.X(v),r=Math.min(4,Math.abs(x1-x0));
+    const hit=E("rect",{x:0,y:top,width:W,height:banda,class:"hit",tabindex:"0"},c.svg);
+    const d=v>=0?`M${x0},${y}H${x1-r}Q${x1},${y} ${x1},${y+r}V${y+alto-r}Q${x1},${y+alto} ${x1-r},${y+alto}H${x0}Z`:`M${x0},${y}H${x1+r}Q${x1},${y} ${x1},${y+r}V${y+alto-r}Q${x1},${y+alto} ${x1+r},${y+alto}H${x0}Z`;
+    E("path",{d,class:"barra "+cls},c.svg);
+    T(c.svg,v>=0?x0+4:x0-4,top+15,nom,{"text-anchor":v>=0?"start":"end",class:"lbl"});
+    T(c.svg,v>=0?x1+6:x1-6,yc+4,pc(v,1),{"text-anchor":v>=0?"start":"end",class:"lbl-b"});
+    const info={titulo:nom,filas:[{cls,valor:pc(v,1),nombre:"del 1 al 2 de abril"},{valor:nf(a,2)+" → "+nf(b,2),nombre:"cierre"}]};
+    tocable(hit,()=>tipSvg(c.svg,x1,info,yc));});
+  tabla("tAbril",["Instrumento","1 abr 2025","2 abr 2025","Variación"],filas.map(([nom,v,cls,a,b])=>[nom,nf(a,2),nf(b,2),pc(v,1)]));
+}
+
+// ===== 7. Parábola de Gamma contra Theta =====
+function graficoParabola(){
+  const W=anchoDe("gParabola",480),H=340,m={l:40,r:12,t:24,b:42},xs=[];for(let k=-160;k<=160;k++)xs.push(k/50);
+  const ys=xs.map(z=>1-z*z),c=lienzo("gParabola",W,H,m,[-3.2,3.2],[-10,2]);
+  area(c,xs,ys.map(v=>Math.max(v,0)),"lavado-pos");area(c,xs,ys.map(v=>Math.max(Math.min(v,0),-10)),"lavado-neg");
+  rejillaY(c,[-10,-8,-6,-4,-2,0,2],v=>sg(v));ejeX(c,[-3,-2,-1,0,1,2,3].map(v=>({v,s:v===0?"0":sg(v)+"σ"})));
+  T(c.svg,(m.l+W-m.r)/2,H-3,"movimiento del día en desviaciones típicas (z)",{"text-anchor":"middle",class:"tit-eje"});
+  polilinea(c,xs,ys,"c-cartera");
+  for(const z of [-1,1])E("circle",{cx:c.X(z),cy:c.Y(0),r:4.5,class:"pto c-cartera"},c.svg);
+  T(c.svg,c.X(1)+8,c.Y(0)-8,"empate en ±1σ",{class:"lbl"});
+  T(c.svg,c.X(0),c.Y(1)-10,"ganas la theta (Θ > Γ)",{"text-anchor":"middle",class:"lbl"});
+  for(const z of [2,3])E("circle",{cx:c.X(z),cy:c.Y(1-z*z),r:4.5,class:"pto c-cartera"},c.svg);
+  T(c.svg,c.X(2)-10,c.Y(-3)+4,"−3 thetas",{"text-anchor":"end",class:"lbl"});
+  T(c.svg,c.X(3)-10,c.Y(-8)+4,"−8 thetas",{"text-anchor":"end",class:"lbl"});
+  T(c.svg,c.X(-2.5),c.Y(-1.2),"pierdes",{"text-anchor":"middle",class:"lbl"});T(c.svg,c.X(-2.5),c.Y(-1.2)+15,"(Γ > Θ)",{"text-anchor":"middle",class:"lbl"});
+  cruceta(c,xs,i=>({titulo:"movimiento de "+sg(xs[i],2)+"σ",filas:[{cls:"c-cartera",valor:sg(ys[i],2),nombre:"thetas en el día"}]}),[{ys,cls:"c-cartera"}]);
+  tabla("tParabola",["Movimiento (z)","Resultado del día (en thetas)"],[0,0.5,1,1.5,2,3,4].map(z=>[(z?"±":"")+nf(z,1)+"σ",sg(1-z*z,2)]));
+}
+
+// ===== 8. Plan =====
+function plan(){
+  const P=[["base","Ejecutar ejercicio_baseline.ipynb y escribir tú el baseline hasta que sus métricas coincidan","así entiendes estado"],
+    ["p11","1.1 MTM de cada posición y total",""],["p12","1.2 IV y griegas de la cartera","predice los signos antes de calcular"],["p13","1.3 Estrés exacto frente a griegas y residuo","pídeme que revise tus números"],
+    ["iv","Parte 2 · IV real calculada al cierre","punto de control M ≈ 0,5–0,6"],["frec","Parte 2 · banda de no operar (y comprobar si operar cada hora generaliza)",""],["casos","Parte 2 · roll, vencimiento y día 0",""],
+    ["skew","Parte 2 · justifica la respuesta de la IV a los movimientos del índice",""],["rob","Parte 2 · robustez: caché reiniciada, respaldo si la IV es NaN, menos de 5 minutos",""],
+    ["wti","Extra · estrategia del WTI","opcional"],["entrega","Revisar y entregar","12 de enero de 2027, 23:59"]];
+  let hecho={};try{hecho=JSON.parse(localStorage.getItem("miax-guia-delta-hedging")||"{}");}catch(e){}
+  const ul=$("plan");ul.replaceChildren();
+  const pintar=()=>{const n=P.filter(p=>hecho[p[0]]).length,porc=Math.round(n/P.length*100);$("progFill").style.width=porc+"%";$("progBar").setAttribute("aria-valuenow",String(porc));$("progTxt").textContent=n+" de "+P.length+" pasos hechos";};
+  for(const [id,txt,extra] of P){const li=document.createElement("li");const cb=document.createElement("input");cb.type="checkbox";cb.id="plan-"+id;cb.checked=!!hecho[id];
+    const lb=document.createElement("label");lb.htmlFor=cb.id;lb.textContent=txt;if(extra){const sm=document.createElement("small");sm.textContent=" · "+extra;lb.appendChild(sm);}
+    if(cb.checked)li.className="hecho";
+    cb.addEventListener("change",()=>{hecho[id]=cb.checked;li.className=cb.checked?"hecho":"";try{localStorage.setItem("miax-guia-delta-hedging",JSON.stringify(hecho));}catch(e){}pintar();});
+    li.append(cb,lb);ul.appendChild(li);}
+  pintar();
+}
+
+function dibujar(){graficoTiempo();graficoPerfil();bloqueNota();graficoAcum();graficoDiario();graficoAbril();graficoParabola();}
+dibujar();plan();
+// Redibuja solo si cambia el ancho (al girar el móvil o cambiar la ventana), no al ocultarse la barra del navegador
+let anchoPrev=document.documentElement.clientWidth,rz=null;
+window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=document.documentElement.clientWidth;if(Math.abs(w-anchoPrev)<2)return;anchoPrev=w;sinTip();activoFuera=null;dibujar();},150);});
+</script>
+</body>
+</html>
