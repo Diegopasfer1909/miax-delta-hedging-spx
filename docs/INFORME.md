@@ -1,13 +1,15 @@
 # Informe comparativo — Propuesta A y Propuesta B (Parte 2 · Delta Hedging SPX)
 
-Evaluación de dos modelos adicionales para `mi_delta_hedge` construidos sobre `v5` blindada, bajo el **protocolo de 5 controles sobre datos reales** (sin usar los generadores sintéticos masivos previos y dejando fuera el extra de WTI).
+Evaluación de dos modelos adicionales para `mi_delta_hedge` construidos sobre `v5` blindada, bajo el **protocolo de 5 controles sobre datos reales** (sin usar los generadores sintéticos masivos previos).
 
 - **Referencia (`v5`):** cobertura al cierre con IV por opción, delta de mínima varianza con $k = 0{,}20$ plano y banda $\max(h_{WW}, h_{RV})$.
 - **Propuesta A (`propuesta_a_blindada.py`):** `v5` + cortacircuitos intradía asimétrico de *short gamma* (`Z_TAIL = 2,5`, horas 11:00–15:00, máx. 1 disparo/día, solo si $\Gamma < 0$ y $|\text{obj} - \text{pos}| > 2\times\text{banda}_{\text{EOD}}$, medio paso 50 %).
 - **Propuesta B (`propuesta_b_blindada.py`):** `v5` 100 % al cierre sustituyendo $k = 0{,}20$ plano por $k(T) = \operatorname{clip}(0{,}125 / \sqrt{\max(T, 14/365)},\, 0{,}05,\, 0{,}50)$ (0,50 a 2 semanas, 0,25 a 3 meses, 0,125 a 1 año, sin filtro EWMA de IV).
 - **A+B (diagnóstico):** combinación directa sin reajustar ningún parámetro, incluida únicamente para comprobar si ambas mejoras son aditivas.
 
-Todos los resultados proceden del motor oficial sin modificar (`evaluar_estrategia`, `COSTE_BPS = 2`, `Q_DIV = 0,014`) y están respaldados por los CSV en `resultados/` generados por `scripts/validar_propuestas.py`.
+Todos los resultados proceden del motor oficial sin modificar (`evaluar_estrategia`, `COSTE_BPS = 2,5 pb`, `Q_DIV = 0,012` (1,2 %), `MULT = 100`) y están respaldados por los CSV `control1..5_*.csv` de `resultados/`.
+
+> **Actualización.** Este informe recoge la fase de las propuestas A y B. La fase posterior (Combinada y `L3b2`, certificación de Sprint 3) está en [`INFORME_INVESTIGACION_M.md`](INFORME_INVESTIGACION_M.md) y la auditoría anti-sobreajuste en [`AUDITORIA_SOBREAJUSTE.md`](AUDITORIA_SOBREAJUSTE.md). El notebook final es [`practica_delta_hedging_A_combo_L3b2.ipynb`](../practica_delta_hedging_A_combo_L3b2.ipynb).
 
 ---
 
